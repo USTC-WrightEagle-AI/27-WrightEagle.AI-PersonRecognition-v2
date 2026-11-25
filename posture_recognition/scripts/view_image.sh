@@ -5,11 +5,11 @@ ROS_SETUP="${POSE_ROS_SETUP:-/opt/ros/humble/setup.bash}"
 RQT_IMAGE_VIEW="/opt/ros/humble/lib/rqt_image_view/rqt_image_view"
 
 if [[ ! -f "${ROS_SETUP}" ]]; then
-    echo "[ERROR] ROS 2 环境不存在: ${ROS_SETUP}" >&2
+    echo "[ERROR] ROS 2 environment not found: ${ROS_SETUP}" >&2
     exit 1
 fi
 if [[ ! -f "${RQT_IMAGE_VIEW}" ]]; then
-    echo "[ERROR] rqt_image_view 未安装: ${RQT_IMAGE_VIEW}" >&2
+    echo "[ERROR] rqt_image_view is not installed: ${RQT_IMAGE_VIEW}" >&2
     exit 1
 fi
 

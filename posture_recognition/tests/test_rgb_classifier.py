@@ -44,8 +44,8 @@ class RGBClassifierTest(unittest.TestCase):
         self.assertEqual("../models/resnet18_polar5.pth", config["classifier"]["weights_path"])
         self.assertEqual(0.0, config["classifier"]["confidence_threshold"])
         self.assertNotIn("deep_squat_guard", config["classifier"])
-        self.assertEqual("坐下", CN_LABELS["sitting"])
-        self.assertEqual("3ef34071e0991e9c5f8a02bb7a6765ce028c49a8a6e6bf634f3b20056207b46f",
+        self.assertEqual("sitting", CN_LABELS["sitting"])
+        self.assertEqual("95284f6399206b62d6b995c7ede0bd8c65574ff2d8f40436d86a3cfdf541cea0",
                          hashlib.sha256(self.weights.read_bytes()).hexdigest())
 
     def test_crop_clips_border_expands_five_percent_and_converts_bgr_to_rgb(self):

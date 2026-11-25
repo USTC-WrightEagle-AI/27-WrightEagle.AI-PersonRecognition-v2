@@ -118,7 +118,7 @@ class RGBDPipelineTest(unittest.TestCase):
         self.assertEqual(10.123, result["header"]["stamp"])
         self.assertEqual([41, 9], [p["person_id"] for p in result["persons"]])
         first, second = result["persons"]
-        self.assertEqual(("sitting", "坐下", 1.0, "Alice"),
+        self.assertEqual(("sitting", "sitting", 1.0, "Alice"),
                          (first["pose"], first["pose_cn"], first["conf"], first["name"]))
         self.assertEqual("lying", second["pose"])
         self.assertEqual({"bbox", "person_id", "name", "name_known", "face_score", "pose", "pose_cn", "conf",

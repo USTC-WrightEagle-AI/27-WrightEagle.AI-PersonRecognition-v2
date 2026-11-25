@@ -32,7 +32,7 @@ from rgb_classifier import CN_LABELS, ResNetPoseClassifier
 
 
 def resolve_path(value, config_path):
-    """将配置中的相对路径按配置文件所在目录解析。"""
+    """Resolve relative configuration paths against the configuration file directory."""
     value = os.path.expanduser(str(value))
     if os.path.isabs(value):
         return value
@@ -45,7 +45,7 @@ class PoseClassifier3DNode(Node):
     def _json_default(value):
         if isinstance(value, np.generic):
             return value.item()
-        raise TypeError(f"{type(value).__name__} 不支持 JSON 序列化")
+        raise TypeError(f"{type(value).__name__} does not support JSON serialization")
 
     def __init__(self, config_path=None, debug=False, publish_image=True,
                  frame_skip=0):
@@ -55,10 +55,10 @@ class PoseClassifier3DNode(Node):
             "config", "pose_3d_config.yaml")
         config_path = os.path.abspath(os.path.expanduser(config_path))
         if not os.path.exists(config_path):
-            raise FileNotFoundError(f"配置不存在: {config_path}")
+            raise FileNotFoundError(f"Configuration not found: {config_path}")
         with open(config_path, "r", encoding="utf-8") as stream:
             self.config = yaml.safe_load(stream) or {}
-        self.get_logger().info(f"已加载配置: {config_path}")
+        self.get_logger().info(f"Loaded configuration: {config_path}")
 
         cfg_model = self.config.get("model", {})
         cfg_cam = self.config.get("camera", {})
@@ -93,7 +93,7 @@ class PoseClassifier3DNode(Node):
         self.down_axis = np.asarray(
             cfg_cam.get("down_axis", [0.0, 1.0, 0.0]), dtype=float)
         if self.down_axis.shape != (3,) or np.linalg.norm(self.down_axis) < 1e-9:
-            raise ValueError("camera.down_axis 必须是非零的三元向量")
+            raise ValueError("camera.down_axis must be a nonzero three-element vector")
         self.down_axis /= np.linalg.norm(self.down_axis)
         self._last_logs = {}
         self.frame_sequence = 0
@@ -101,7 +101,7 @@ class PoseClassifier3DNode(Node):
         self._validate_calibration_snapshot(cfg_cam, config_path)
         self._validate_camera_node(cfg_cam)
 
-        self.get_logger().info(f"等待相机内参: {self.camera_info_topic}")
+        self.get_logger().info(f"Waiting for camera intrinsics: {self.camera_info_topic}")
         camera_info_messages = []
         initial_info_sub = self.create_subscription(
             CameraInfo, self.camera_info_topic, camera_info_messages.append,
@@ -112,7 +112,7 @@ class PoseClassifier3DNode(Node):
         self.destroy_subscription(initial_info_sub)
         if not camera_info_messages:
             raise RuntimeError(
-                f"在 {self.camera_info_timeout:.1f}s 内未收到 CameraInfo: "
+                f"No CameraInfo received within {self.camera_info_timeout:.1f}s: "
                 f"{self.camera_info_topic}")
         camera_info = camera_info_messages[-1]
         self._validate_camera_info(camera_info)
@@ -131,25 +131,25 @@ class PoseClassifier3DNode(Node):
             CameraInfo, self.camera_info_topic, self._camera_info_callback,
             qos_profile_sensor_data)
         self.get_logger().info(
-            "实时内参: "
+            "Live intrinsics: "
             f"{self.image_width}x{self.image_height}, "
             f"fx={camera_info.k[0]:.6f}, fy={camera_info.k[4]:.6f}, "
             f"cx={camera_info.k[2]:.6f}, cy={camera_info.k[5]:.6f}")
 
-        # ---- 检测器 ----
+        # ---- Detector ----
         if not os.path.isfile(self.model_path):
-            raise FileNotFoundError(f"模型文件不存在: {self.model_path}")
-        self.get_logger().info(f"加载模型: {self.model_path}")
+            raise FileNotFoundError(f"Model file not found: {self.model_path}")
+        self.get_logger().info(f"Loading model: {self.model_path}")
         self.model = YOLO(self.model_path)
         cls_config = self.config.get("classifier", {})
         classifier_weights = resolve_path(
             cls_config.get("weights_path", "../models/resnet18_polar5.pth"),
             config_path)
         if not os.path.isfile(classifier_weights):
-            raise FileNotFoundError(f"POLAR ResNet18 权重不存在: {classifier_weights}")
+            raise FileNotFoundError(f"POLAR ResNet18 weights not found: {classifier_weights}")
         self.classifier = ResNetPoseClassifier.from_config(
             cls_config, classifier_weights)
-        self.get_logger().info(f"加载 POLAR ResNet18: {classifier_weights}")
+        self.get_logger().info(f"Loading POLAR ResNet18: {classifier_weights}")
         self.base_transform = None
         self.base_transform_validated = False
         if cfg_localization.get("publish_candidate_left_base", True):
@@ -183,18 +183,18 @@ class PoseClassifier3DNode(Node):
                     "min_assignment_iou", 0.08),
                 min_assignment_score=cfg_face.get(
                     "min_assignment_score", 0.25))
-            self.get_logger().info("人脸识别子进程已启动")
+            self.get_logger().info("Face recognition subprocess started")
         self.bridge = CvBridge()
         self.frame_count = 0
         self.last_callback_time = None
         self.realtime_fps = 0.0
         if self.publish_image:
             if not os.path.isfile(self.font_path):
-                raise FileNotFoundError(f"中文字体不存在: {self.font_path}")
+                raise FileNotFoundError(f"Font not found: {self.font_path}")
             self.label_font = ImageFont.truetype(self.font_path, 22)
             self.stats_font = ImageFont.truetype(self.font_path, 24)
 
-        # ---- 发布器 ----
+        # ---- Publishers ----
         self.results_pub = self.create_publisher(
             String, "/pose_classifier_3d/results", 1)
         self.identity_locations_pub = self.create_publisher(
@@ -203,7 +203,7 @@ class PoseClassifier3DNode(Node):
             self.image_pub = self.create_publisher(
                 Image, "/pose_classifier_3d/image", 1)
 
-        # ---- RGB+深度 同步订阅 ----
+        # ---- Synchronized RGB and depth subscriptions ----
         rgb_sub = message_filters.Subscriber(
             self, Image, self.rgb_topic, qos_profile=qos_profile_sensor_data)
         depth_sub = message_filters.Subscriber(
@@ -212,17 +212,17 @@ class PoseClassifier3DNode(Node):
             [rgb_sub, depth_sub], queue_size=10, slop=0.1)
         self.ts.registerCallback(self.callback)
 
-        self.get_logger().info("节点启动完成")
+        self.get_logger().info("Node startup complete")
         self.get_logger().info(f"RGB: {self.rgb_topic}")
-        self.get_logger().info(f"深度: {self.depth_topic}")
-        self.get_logger().info(f"内参: {self.camera_info_topic}")
-        self.get_logger().info(f"向下轴: {self.down_axis.tolist()}")
+        self.get_logger().info(f"Depth: {self.depth_topic}")
+        self.get_logger().info(f"Intrinsics: {self.camera_info_topic}")
+        self.get_logger().info(f"Down axis: {self.down_axis.tolist()}")
         self.get_logger().info(
-            f"  人员筛选: {'仅识别最近人员' if self.nearest_only else '识别所有人员'}")
-        self.get_logger().info("发布: /pose_classifier_3d/results (JSON)")
-        self.get_logger().info("发布: /person_identity_locations (JSON)")
+            f"  Person selection: {'nearest person only' if self.nearest_only else 'all people'}")
+        self.get_logger().info("Publishing: /pose_classifier_3d/results (JSON)")
+        self.get_logger().info("Publishing: /person_identity_locations (JSON)")
         if self.publish_image:
-            self.get_logger().info("发布: /pose_classifier_3d/image (可视化)")
+            self.get_logger().info("Publishing: /pose_classifier_3d/image (visualization)")
 
     @staticmethod
     def _calibration_files(cfg_cam, config_path):
@@ -245,13 +245,13 @@ class PoseClassifier3DNode(Node):
             session.get("height"), session.get("fps"))
         if actual != expected:
             raise ValueError(
-                f"头部相机配置与标定 session 不一致: {expected} != {actual}")
+                f"Head camera configuration does not match calibration session: {expected} != {actual}")
         if hashlib.sha256(raw).hexdigest() != session.get("intrinsics_sha256"):
-            raise ValueError("头部相机内参文件摘要与标定 session 不一致")
+            raise ValueError("Head camera intrinsics file digest does not match calibration session")
         if (intrinsics.get("report", {}).get("serial") != expected[0] or
                 intrinsics.get("image_size_px") != {
                     "width": expected[1], "height": expected[2]}):
-            raise ValueError("头部相机内参不属于配置的设备或分辨率")
+            raise ValueError("Head camera intrinsics do not belong to the configured device or resolution")
 
     def _validate_camera_node(self, cfg_cam):
         service = cfg_cam.get(
@@ -260,7 +260,7 @@ class PoseClassifier3DNode(Node):
         deadline = time.monotonic() + self.camera_info_timeout
         while not client.wait_for_service(timeout_sec=0.2):
             if time.monotonic() >= deadline:
-                raise RuntimeError(f"头部相机参数服务不可用: {service}")
+                raise RuntimeError(f"Head camera parameter service unavailable: {service}")
         request = GetParameters.Request()
         request.names = [
             "serial_no", "rgb_camera.color_profile",
@@ -269,7 +269,7 @@ class PoseClassifier3DNode(Node):
         while not future.done() and time.monotonic() < deadline:
             rclpy.spin_once(self, timeout_sec=0.1)
         if not future.done() or future.result() is None:
-            raise RuntimeError(f"读取头部相机参数超时: {service}")
+            raise RuntimeError(f"Timed out reading head camera parameters: {service}")
         values = future.result().values
         expected_profile = (
             f"{cfg_cam['width']},{cfg_cam['height']},{cfg_cam['fps']}")
@@ -277,11 +277,11 @@ class PoseClassifier3DNode(Node):
         profiles = [value.string_value.replace(" ", "") for value in values[1:]]
         if serial != str(cfg_cam["serial_no"]):
             raise ValueError(
-                f"运行中的头部相机序列号不匹配: {serial}")
+                f"Running head camera serial mismatch: {serial}")
         if len(profiles) != 2 or any(
                 profile != expected_profile for profile in profiles):
             raise ValueError(
-                f"运行中的头部相机流配置不匹配: 期望 {expected_profile}, 实际 {profiles}")
+                f"Running head camera stream profile mismatch: expected {expected_profile}, got {profiles}")
 
     def _validate_live_intrinsics(self, msg, cfg_cam, config_path):
         _, intrinsics, _ = self._calibration_files(cfg_cam, config_path)
@@ -298,7 +298,7 @@ class PoseClassifier3DNode(Node):
         if (msg.width != int(cfg_cam["width"]) or
                 msg.height != int(cfg_cam["height"]) or
                 not focal_ok or not principal_ok or not distortion_ok):
-            raise ValueError("运行中的头部相机内参与配置的标定快照不一致")
+            raise ValueError("Running head camera intrinsics do not match the configured calibration snapshot")
 
     def _log_throttled(self, level, key, period, message):
         now = time.monotonic()
@@ -310,9 +310,9 @@ class PoseClassifier3DNode(Node):
     @staticmethod
     def _validate_camera_info(msg):
         if msg.width <= 0 or msg.height <= 0 or len(msg.k) != 9:
-            raise ValueError("CameraInfo 尺寸或 K 矩阵无效")
+            raise ValueError("Invalid CameraInfo dimensions or K matrix")
         if msg.k[0] <= 0 or msg.k[4] <= 0:
-            raise ValueError("CameraInfo 中 fx/fy 无效")
+            raise ValueError("Invalid fx/fy in CameraInfo")
 
     def _camera_info_callback(self, msg):
         try:
@@ -324,7 +324,7 @@ class PoseClassifier3DNode(Node):
         except ValueError as exc:
             self._log_throttled(
                 "warning", "camera_info", 5.0,
-                f"忽略无效 CameraInfo: {exc}")
+                f"Ignoring invalid CameraInfo: {exc}")
 
     def _detect_and_classify(self, frame, depth_image, debug=False):
         """ByteTrack + pose + 3D localization + asynchronous identity."""
@@ -387,7 +387,7 @@ class PoseClassifier3DNode(Node):
             if error:
                 self._log_throttled(
                     "error", "face_worker", 5.0,
-                    f"人脸识别子进程异常: {error}")
+                    f"Face recognition subprocess error: {error}")
 
         for detection, prediction in zip(detections, predictions):
             lname = prediction["label_name"]
@@ -402,7 +402,7 @@ class PoseClassifier3DNode(Node):
                 "pose": lname,
                 "pose_cn": CN_LABELS[lname],
                 "conf": round(prediction["score"], 2),
-                # 仅供当前帧可视化使用，发布 JSON 前会剔除。
+                # Used only for current-frame visualization; removed before publishing JSON.
                 "_keypoints_2d": detection["kpts_2d"].copy(),
             }
             if prediction.get("features"):
@@ -426,7 +426,7 @@ class PoseClassifier3DNode(Node):
         return results
 
     def _draw(self, frame, results):
-        """绘制可视化结果"""
+        """Draw visualization results."""
         COLORS = {
             "standing": (0, 255, 0), "sitting": (255, 165, 0),
             "squatting": (0, 255, 255), "lying": (255, 0, 0),
@@ -479,7 +479,7 @@ class PoseClassifier3DNode(Node):
         for p in results:
             cn = p["pose_cn"]
             counts[cn] = counts.get(cn, 0) + 1
-        # OpenCV Hershey 字体不包含中文，使用本机 Noto CJK 字体统一绘制。
+        # Draw all text with the local Noto CJK font for consistent rendering.
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         pil_image = PILImage.fromarray(rgb)
         draw = ImageDraw.Draw(pil_image)
@@ -498,7 +498,7 @@ class PoseClassifier3DNode(Node):
 
         y = 8
         for cn, n in counts.items():
-            text = f"{cn}: {n}人"
+            text = f"{cn}: {n} people"
             draw.text((10, y), text, font=self.stats_font,
                       fill=(255, 255, 0), stroke_width=1,
                       stroke_fill=(0, 0, 0))
@@ -506,7 +506,7 @@ class PoseClassifier3DNode(Node):
         return cv2.cvtColor(np.asarray(pil_image), cv2.COLOR_RGB2BGR)
 
     def callback(self, rgb_msg, depth_msg):
-        """RGB + 深度 同步回调"""
+        """Synchronized RGB and depth callback."""
         if self.frame_skip > 0 and self.frame_count % (self.frame_skip + 1) != 0:
             self.frame_count += 1
             return
@@ -525,14 +525,14 @@ class PoseClassifier3DNode(Node):
 
         t0 = time.perf_counter()
 
-        # 转换 RGB
+        # Convert RGB
         try:
             frame = self.bridge.imgmsg_to_cv2(rgb_msg, "bgr8")
         except CvBridgeError as e:
-            self.get_logger().error(f"RGB 转换错误: {e}")
+            self.get_logger().error(f"RGB conversion error: {e}")
             return
 
-        # 按 ROS 编码确定深度单位，不对浮点深度做破坏性强转。
+        # Determine depth units from ROS encoding; avoid destructive casts of floating-point depth.
         try:
             depth_image = self.bridge.imgmsg_to_cv2(
                 depth_msg, depth_msg.encoding)
@@ -543,35 +543,35 @@ class PoseClassifier3DNode(Node):
             else:
                 self._log_throttled(
                     "error", "depth_encoding", 5.0,
-                    f"不支持的深度编码: {depth_msg.encoding}")
+                    f"Unsupported depth encoding: {depth_msg.encoding}")
                 return
         except CvBridgeError as e:
-            self.get_logger().error(f"深度转换错误: {e}")
+            self.get_logger().error(f"Depth conversion error: {e}")
             return
 
         if frame.shape[:2] != depth_image.shape[:2]:
             self._log_throttled(
-                "error", "image_size", 5.0, "RGB 与深度图尺寸不一致: "
+                "error", "image_size", 5.0, "RGB and depth image sizes differ: "
                 f"RGB={frame.shape[:2]}, depth={depth_image.shape[:2]}")
             return
         if (frame.shape[1] != self.image_width or
                 frame.shape[0] != self.image_height):
             self._log_throttled(
                 "error", "camera_info_size", 5.0,
-                "RGB 尺寸与 CameraInfo 不一致: "
+                "RGB size does not match CameraInfo: "
                 f"RGB={frame.shape[1]}x{frame.shape[0]}, "
                 f"CameraInfo={self.image_width}x{self.image_height}")
             return
 
-        # 检测 + 分类
+        # Detection and classification
         self.frame_sequence += 1
         results = self._detect_and_classify(frame, depth_image, debug=self.debug)
 
         dt = time.perf_counter() - t0
         process_fps = 1.0 / dt if dt > 0 else 0
 
-        # 发布 JSON
-        # 可视化关键点属于内部数据，不改变现有 JSON 接口。
+        # Publish JSON
+        # Visualization keypoints are internal data and do not change the existing JSON interface.
         public_results = [
             {key: value for key, value in person.items()
              if not key.startswith("_")}
@@ -619,7 +619,7 @@ class PoseClassifier3DNode(Node):
             identity_locations, ensure_ascii=False,
             default=self._json_default)))
 
-        # 发布可视化
+        # Publish visualization
         if self.publish_image:
             vis = self._draw(frame.copy(), results)
             cv2.putText(
@@ -634,31 +634,31 @@ class PoseClassifier3DNode(Node):
                 vis_msg.header = rgb_msg.header
                 self.image_pub.publish(vis_msg)
             except CvBridgeError as e:
-                self.get_logger().error(f"图像发布错误: {e}")
+                self.get_logger().error(f"Image publishing error: {e}")
 
-        # 日志
+        # Logs
         if results:
             persons = ", ".join(
                 [f"ID={r['person_id']} {r['name']} "
                  f"{r['pose_cn']}({r['conf']:.0%}) "
-                 f"坐标={r.get('camera_xyz_m', '-')}"
+                 f"coordinates={r.get('camera_xyz_m', '-')}"
                  for r in results])
             self._log_throttled(
                 "info", "results", 1.0,
                 f"{persons} | "
-                f"实时={self.realtime_fps:.1f} FPS "
-                f"处理={process_fps:.1f} FPS")
+                f"realtime={self.realtime_fps:.1f} FPS "
+                f"processing={process_fps:.1f} FPS")
 
             if self.debug:
                 for i, r in enumerate(results):
                     feat = r.get("features", {})
                     self._log_throttled(
                         "info", f"debug_{i}", 1.0,
-                        f"  人{i+1}: 膝角={feat.get('knee_angle', '-')}° "
-                        f"髋角={feat.get('hip_angle', '-')}° "
-                        f"躯干倾角={feat.get('torso_angle', '-')}° "
-                        f"身高比={feat.get('height_ratio', '-')} "
-                        f"3D点={feat.get('valid_3d_keypoints', '-')}")
+                        f"  Person {i+1}: knee_angle={feat.get('knee_angle', '-')}° "
+                        f"hip_angle={feat.get('hip_angle', '-')}° "
+                        f"torso_angle={feat.get('torso_angle', '-')}° "
+                        f"height_ratio={feat.get('height_ratio', '-')} "
+                        f"3D_points={feat.get('valid_3d_keypoints', '-')}")
         self.frame_count += 1
 
     def run(self):

@@ -76,7 +76,7 @@ def main():
                     actual = {key: node.get_parameter(key).value for key in DEFAULT}
                     assert actual == DEFAULT, actual
                     assert ((1280, 720, 30), (1280, 720, 30), True) in observed
-                    assert '已恢复进入脚本前的相机配置' in stderr.decode(), stderr.decode()
+                    assert 'Restored the camera configuration from before script execution' in stderr.decode(), stderr.decode()
                     print(f'PASS: ROS switch + new frames + application {outcome} + restore original frames', flush=True)
                 finally:
                     if process.poll() is None:

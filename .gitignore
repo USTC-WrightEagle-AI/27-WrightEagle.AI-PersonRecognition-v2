@@ -1,5 +1,5 @@
 __pycache__/
 *.pyc
-# 私有人脸数据库、图片及采集数据不入库，仅保留空目录占位文件
+# Exclude private face databases, images, and captured data; retain only empty directory placeholders
 /data/*
 !/data/.gitkeep

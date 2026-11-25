@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-深度图反投影模块
-将 YOLOv8-pose 检测的 2D 关键点 + 深度图 → 3D 空间坐标
+Depth image back-projection module
+Convert YOLOv8-pose 2D keypoints and a depth image into 3D coordinates
 
-反投影公式:
+Back-projection equations:
     X = (u - cx) * Z / fx
     Y = (v - cy) * Z / fy
     Z = depth(u, v)
 
-适配环境: Jetson AGX Orin + Intel RealSense D455
+Target environment: Jetson AGX Orin + Intel RealSense D455
 """
 
 import numpy as np
 
 
 class DepthBackProjector:
-    """2D 关键点 + 深度图 → 3D 坐标"""
+    """Convert 2D keypoints and a depth image into 3D coordinates."""
 
     def __init__(self, fx, fy, cx, cy,
                  depth_unit="mm",
@@ -24,12 +24,12 @@ class DepthBackProjector:
                  max_depth=10.0,
                  hole_radius=5):
         """
-        参数:
-            fx, fy, cx, cy: 相机内参
-            depth_unit: 深度图单位 "mm" 或 "m"
-            min_depth: 最小有效深度（米）
-            max_depth: 最大有效深度（米）
-            hole_radius: 深度空洞邻域搜索半径（像素）
+        Args:
+            fx, fy, cx, cy: Camera intrinsics
+            depth_unit: Depth image unit, "mm" or "m"
+            min_depth: Minimum valid depth in meters
+            max_depth: Maximum valid depth in meters
+            hole_radius: Neighborhood search radius for depth holes in pixels
         """
         self.update_intrinsics(fx, fy, cx, cy)
         self.set_depth_unit(depth_unit)
@@ -38,40 +38,40 @@ class DepthBackProjector:
         self.hole_radius = hole_radius
 
     def update_intrinsics(self, fx, fy, cx, cy):
-        """更新彩色相机内参（来自 ROS CameraInfo）。"""
+        """Update color camera intrinsics from ROS CameraInfo."""
         values = tuple(float(v) for v in (fx, fy, cx, cy))
         if values[0] <= 0 or values[1] <= 0:
-            raise ValueError("fx 和 fy 必须大于 0")
+            raise ValueError("fx and fy must be greater than 0")
         self.fx, self.fy, self.cx, self.cy = values
 
     def set_depth_unit(self, depth_unit):
-        """设置深度图单位，支持 RealSense 16UC1 和 32FC1 输出。"""
+        """Set the depth unit, supporting RealSense 16UC1 and 32FC1 output."""
         if depth_unit not in ("mm", "m"):
-            raise ValueError(f"不支持的深度单位: {depth_unit}")
+            raise ValueError(f"Unsupported depth unit: {depth_unit}")
         self.depth_unit = depth_unit
         self.depth_scale_m = 0.001 if depth_unit == "mm" else 1.0
 
     def set_depth_scale(self, depth_scale_m):
-        """设置深度原始数值到米的转换系数（由设备运行时查询）。"""
+        """Set the raw-depth-to-meters scale queried from the device at runtime."""
         depth_scale_m = float(depth_scale_m)
         if depth_scale_m <= 0:
-            raise ValueError("depth_scale_m 必须大于 0")
+            raise ValueError("depth_scale_m must be greater than 0")
         self.depth_unit = "device"
         self.depth_scale_m = depth_scale_m
 
     def _get_depth(self, depth_image, u, v):
         """
-        获取 (u, v) 处的深度值（米）
-        如果中心点无效，在邻域内搜索最近的有效值
+        Get the depth at (u, v) in meters.
+        If the center is invalid, search the neighborhood for the nearest valid value.
         """
         h, w = depth_image.shape
 
-        # 边界检查
+        # Check boundaries
         if u < 0 or u >= w or v < 0 or v >= h:
             return 0.0
 
-        # 中心有效时，用相近深度的 3x3 中值抑制飞点，同时避免把人体边缘
-        # 后方的背景深度混入关节点。
+        # When the center is valid, suppress outliers with a 3x3 median of similar depths,
+        # avoiding background depths behind body edges in joint estimates.
         z_raw = float(depth_image[v, u])
         if z_raw > 0:
             z = z_raw * self.depth_scale_m
@@ -86,14 +86,14 @@ class DepthBackProjector:
                     (np.abs(values - z) <= max(0.08, 0.03 * z))]
                 return float(np.median(valid)) if valid.size else z
 
-        # 中心为空时，逐圈取最近一圈有效值的中值，不再依赖扫描顺序取
-        # “第一个像素”，避免同一关节在人体和背景深度之间随机跳变。
+        # When the center is empty, use the median of the nearest ring with valid values.
+        # Avoid scan-order-dependent "first pixel" selection and random jumps between body and background depths.
         for r in range(1, self.hole_radius + 1):
             ring_values = []
             for dv in range(-r, r + 1):
                 for du in range(-r, r + 1):
                     if abs(du) != r and abs(dv) != r:
-                        continue  # 只搜外圈
+                        continue  # Search only the outer ring
                     nu, nv = u + du, v + dv
                     if 0 <= nu < w and 0 <= nv < h:
                         z_raw = float(depth_image[nv, nu])
@@ -107,15 +107,15 @@ class DepthBackProjector:
 
     def backproject(self, kpts_2d, depth_image):
         """
-        将单个人的 2D 关键点反投影到 3D 空间
+        Back-project one person's 2D keypoints into 3D space.
 
-        参数:
+        Args:
             kpts_2d: np.ndarray (17, 3) [x, y, conf]
-            depth_image: np.ndarray (H, W) 深度图
+            depth_image: np.ndarray (H, W) depth image
 
-        返回:
+        Returns:
             kpts_3d: np.ndarray (17, 4) [X, Y, Z, valid]
-                     valid=1.0 表示该点有有效 3D 坐标
+                     valid=1.0 indicates that the point has valid 3D coordinates
         """
         kpts_3d = np.zeros((17, 4), dtype=float)
 
@@ -140,13 +140,13 @@ class DepthBackProjector:
 
     def backproject_batch(self, kpts_list, depth_image):
         """
-        批量反投影多个人的关键点
+        Back-project keypoints for multiple people in a batch.
 
-        参数:
+        Args:
             kpts_list: list of (17, 3) arrays
-            depth_image: (H, W) 深度图
+            depth_image: (H, W) depth image
 
-        返回:
+        Returns:
             list of (17, 4) arrays
         """
         return [self.backproject(kpts, depth_image) for kpts in kpts_list]
@@ -177,11 +177,11 @@ def person_position_3d(kpts_3d):
 
 def person_distance_3d(kpts_3d):
     """
-    估计人体中心到相机光心的欧氏距离（米）。
+    Estimate the Euclidean distance from the body center to the camera optical center in meters.
 
-    优先使用肩和髋部的中值，减少单个关键点深度跳到背景时的
-    影响；躯干不可用时依次回退到腿部和所有有效点。
-    无法得到有效三维点时返回 np.inf。
+    Prefer the median of shoulder and hip points to reduce the effect of individual
+    keypoint depths jumping to the background; fall back to legs, then all valid points if the torso is unavailable.
+    Return np.inf if no valid 3D points are available.
     """
     center = person_position_3d(kpts_3d)
     if center is None:
@@ -191,7 +191,7 @@ def person_distance_3d(kpts_3d):
 
 
 def select_nearest_detection(detections):
-    """选出三维距离最近的检测；深度全部失效时回退到最大检测框。"""
+    """Select the nearest 3D detection; fall back to the largest box if all depths are invalid."""
     if not detections:
         return None
 

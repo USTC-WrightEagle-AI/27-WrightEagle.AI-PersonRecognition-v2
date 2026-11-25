@@ -1,4 +1,4 @@
-# 部署目标为 Linux 机器人，文本文件统一 LF
+# Deployment target is a Linux robot; use LF for all text files
 * text=auto eol=lf
 *.pth binary
 *.pt binary

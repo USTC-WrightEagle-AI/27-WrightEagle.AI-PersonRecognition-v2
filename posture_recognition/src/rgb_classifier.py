@@ -12,9 +12,9 @@ from torchvision.models import resnet18
 
 
 POSE_CLASSES = ["standing", "sitting", "squatting", "lying", "bending"]
-# Keep the labels published by the original ROS node, including 坐下.
-CN_LABELS = {"standing": "站立", "sitting": "坐下", "squatting": "蹲",
-             "lying": "躺", "bending": "弯腰", "unknown": "未知"}
+# Publish English labels while preserving the existing ROS field names.
+CN_LABELS = {"standing": "standing", "sitting": "sitting", "squatting": "squatting",
+             "lying": "lying", "bending": "bending", "unknown": "unknown"}
 
 
 def crop_person_rgb(frame, bbox, margin=0.05):

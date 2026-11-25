@@ -156,11 +156,11 @@ class IdentityBindingTest(unittest.TestCase):
     def test_name_requires_repeated_face_confirmation(self):
         binder = NameBinder(confirmations=2, history_size=3)
         observation = {
-            "track_id": 7, "name": "张三", "known": True, "score": 0.8}
+            "track_id": 7, "name": "John", "known": True, "score": 0.8}
         binder.update([7], [observation])
         self.assertFalse(binder.identity(7)["known"])
         binder.update([7], [observation])
-        self.assertEqual("张三", binder.identity(7)["name"])
+        self.assertEqual("John", binder.identity(7)["name"])
 
     def test_transform_point_uses_homogeneous_matrix(self):
         matrix = np.eye(4)
