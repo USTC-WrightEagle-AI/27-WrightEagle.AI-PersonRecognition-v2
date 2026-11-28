@@ -1,0 +1,5 @@
+---
+bool ready
+string reason
+---
+string phase

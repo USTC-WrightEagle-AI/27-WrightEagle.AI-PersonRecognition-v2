@@ -1,0 +1,97 @@
+--- a/src/node_lattice.cpp
++++ b/src/node_lattice.cpp
+@@ -280,15 +280,15 @@
+   MotionPrimitive * transition_prim = child->getMotionPrimitive();
+   const float prim_length =
+     transition_prim->trajectory_length / motion_table.lattice_metadata.grid_resolution;
+-  if (prim == nullptr) {
+-    return prim_length;
+-  }
+-
+-  // Pure rotation in place 1 angular bin in either direction
++  // Pure rotation in place 1 angular bin in either direction.
+   if (transition_prim->trajectory_length < 1e-4) {
+     return motion_table.rotation_penalty * (1.0 + motion_table.cost_penalty * normalized_cost);
+   }
+ 
++  if (prim == nullptr) {
++    return prim_length * (child->isBackward() ? motion_table.reverse_penalty : 1.0f);
++  }
++
+   float travel_cost = 0.0;
+   float travel_cost_raw = prim_length *
+     (motion_table.travel_distance_reward + motion_table.cost_penalty * normalized_cost);
+@@ -465,8 +465,6 @@
+   NodeVector & neighbors)
+ {
+   unsigned int index = 0;
+-  float angle;
+-  bool backwards = false;
+   NodePtr neighbor = nullptr;
+   Coordinates initial_node_coords, motion_projection;
+   MotionPrimitivePtrs motion_primitives = motion_table.getMotionPrimitives(this);
+@@ -481,49 +479,35 @@
+   }
+ 
+   for (unsigned int i = 0; i != motion_primitives.size(); i++) {
+-    const MotionPose & end_pose = motion_primitives[i]->poses.back();
++    auto * primitive = motion_primitives[i];
++    const bool backwards = i >= direction_change_idx;
++    // Stationary turns are already available from the actual heading.
++    if (backwards && primitive->trajectory_length < 1e-4) {
++      continue;
++    }
++    const MotionPose & end_pose = primitive->poses.back();
+     motion_projection.x = this->pose.x + (end_pose._x / grid_resolution);
+     motion_projection.y = this->pose.y + (end_pose._y / grid_resolution);
+-    motion_projection.theta = motion_primitives[i]->end_angle /*this is the ending angular bin*/;
+-
++    // A reverse primitive comes from the opposite heading. Index the graph
++    // by the actual chassis heading so goal comparison and backtrace agree.
++    const auto headings = motion_table.num_angle_quantization;
++    motion_projection.theta = backwards ?
++      (static_cast<unsigned int>(primitive->end_angle) + headings / 2) % headings : primitive->end_angle;
+     index = NodeLattice::getIndex(
+       static_cast<unsigned int>(motion_projection.x),
+       static_cast<unsigned int>(motion_projection.y),
+       static_cast<unsigned int>(motion_projection.theta));
+ 
+     if (NeighborGetter(index, neighbor) && !neighbor->wasVisited()) {
+-      // Cache the initial pose in case it was visited but valid
+-      // don't want to disrupt continuous coordinate expansion
+       initial_node_coords = neighbor->pose;
+-      // if i >= idx, then we're in a reversing primitive. In that situation,
+-      // the orientation of the robot is mirrored from what it would otherwise
+-      // appear to be from the motion primitives file. We want to take this into
+-      // account in case the robot base footprint is asymmetric.
+-      backwards = false;
+-      angle = motion_projection.theta;
+-      if (i >= direction_change_idx) {
+-        backwards = true;
+-        angle = motion_projection.theta - (motion_table.num_angle_quantization / 2);
+-        if (angle < 0) {
+-          angle += motion_table.num_angle_quantization;
+-        }
+-        if (angle > motion_table.num_angle_quantization) {
+-          angle -= motion_table.num_angle_quantization;
+-        }
+-      }
+-
+-      neighbor->setPose(
+-        Coordinates(
+-          motion_projection.x,
+-          motion_projection.y,
+-          angle));
++      neighbor->setPose(motion_projection);
+ 
+       // Using a special isNodeValid API here, giving the motion primitive to use to
+       // validity check the transition of the current node to the new node over
+       if (neighbor->isNodeValid(
+-          traverse_unknown, collision_checker, motion_primitives[i], backwards))
++          traverse_unknown, collision_checker, primitive, backwards))
+       {
+-        neighbor->setMotionPrimitive(motion_primitives[i]);
++        neighbor->setMotionPrimitive(primitive);
+         // Marking if this search was obtained in the reverse direction
+         neighbor->backwards(backwards);
+         neighbors.push_back(neighbor);

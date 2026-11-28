@@ -1,0 +1,67 @@
+# HW1 profile. Its launch requires a mechanical calibration record before use.
+receding: 20
+step_time: 0.25
+ref_speed: 0.7
+device: 'cpu'
+time_print: false
+# DUNE current-pose threshold, separate from NRMP distance variables. When
+# candidate avoidance is enabled, feasible escape trajectories are assessed
+# across the horizon instead of blocking solely on this current-pose value.
+collision_threshold: 0.005
+
+robot:
+  kinematics: 'diff'
+  max_speed: [0.7, 0.25]
+  max_reverse_speed: 0.3
+  # Smoother limits; the convex planner conservatively uses the smaller
+  # acceleration/deceleration magnitude when a velocity can cross zero.
+  max_acce: [0.30, 0.60]
+  max_accel: [0.40, 0.60]
+  max_decel: [0.30, 0.80]
+  length: 0.682
+  width: 0.532
+  smooth_weight: 0.05
+  path_relative_cost: true
+
+ipath:
+  # Preserve local path geometry for the short receding horizon.
+  interval: 0.1
+  curve_style: 'line'
+  min_radius: 0.242
+  loop: true
+  # Keep NeuPAN's internal arrival inside the Nav2 goal checker's tolerance.
+  # A 0.5 m threshold previously ended the rollout while the task was still active.
+  arrive_threshold: 0.05
+  close_threshold: 0.05
+  route_tracking_tolerance: 0.08
+  arrive_index_threshold: 3
+  goal_xy_tolerance: 0.10
+  yaw_arrive_threshold: 0.05
+  terminal_handover_distance: 0.50
+  terminal_heading_tolerance: 0.17453292519943295
+  terminal_bearing_tolerance: 0.2617993877991494
+  terminal_progress_timeout: 3.0
+  # Pose and command-timing error budget used only by local terminal recovery.
+  goal_recovery_position_error_m: 0.010
+  goal_recovery_yaw_error_rad: 0.017453292519943295
+  goal_recovery_timing_error_sec: 0.025
+
+pan:
+  iter_num: 3
+  candidate_avoidance_enabled: true
+  dune_max_num: 200
+  nrmp_max_num: 10
+  dune_checkpoint: null
+  iter_threshold: 0.1
+
+adjust:
+  # Balance reference tracking against NeuPAN's obstacle cost. Candidate
+  # trajectories can deviate to pass an obstacle and then rejoin the route.
+  q_s: [4.0, 3.0, 1.0]
+  # Track longitudinal reference speed more closely; this is not a slew penalty.
+  p_u: 1.4
+  # Distance objective and bounds are internal NeuPAN optimization terms.
+  eta: 3.8
+  d_max: 0.45
+  d_min: 0.15
+  ro_obs: 4000

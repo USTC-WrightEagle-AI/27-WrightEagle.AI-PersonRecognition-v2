@@ -1,0 +1,31 @@
+<!-- Replan once after controller failure; never execute recovery motion. -->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="1" name="ReplanAfterFollowPathFailure">
+      <PipelineSequence name="NavigateWithNeuPANReplanning">
+        <RateController hz="1.0">
+          <Fallback>
+            <Sequence>
+              <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
+              <AcceptNeuPANPath candidate_path="{candidate_path}" goal="{goal}" path="{path}" accepted_goal="{accepted_goal}"/>
+            </Sequence>
+            <IsNeuPANWaiting path="{path}" goal="{goal}" accepted_goal="{accepted_goal}" keep_accepted_route="true"/>
+            <Sequence>
+              <PrepareNeuPANTerminalPath goal="{goal}" candidate_path="{candidate_path}"/>
+              <AcceptNeuPANPath candidate_path="{candidate_path}" goal="{goal}" path="{path}" accepted_goal="{accepted_goal}"/>
+            </Sequence>
+          </Fallback>
+        </RateController>
+        <NeuPANFollowPath path="{path}" navigation_goal="{accepted_goal}" controller_id="FollowPath"/>
+      </PipelineSequence>
+      <Sequence name="RetryOnlyWhenRuntimePermits">
+        <CanRetryNeuPANExecution/>
+        <Fallback>
+          <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
+          <PrepareNeuPANTerminalPath goal="{goal}" candidate_path="{candidate_path}"/>
+        </Fallback>
+        <AcceptNeuPANPath candidate_path="{candidate_path}" goal="{goal}" path="{path}" accepted_goal="{accepted_goal}"/>
+      </Sequence>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

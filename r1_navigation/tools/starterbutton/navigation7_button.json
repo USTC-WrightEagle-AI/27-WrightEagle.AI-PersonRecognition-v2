@@ -1,0 +1,9 @@
+{
+  "name": "7.双雷达NeuPAN导航",
+  "type": "QToolButton",
+  "Introduction": "双雷达 NeuPAN 导航；就绪后自动启用；已修复 NumPy 语义消息序列化异常。",
+  "bash_url": "/home/rpp/neupan_failstop_ws/release_bundles/20261029-unified-02/tools/starterbutton/start_navigation_high_sampling_neupan.sh",
+  "background_url": "navigation.png",
+  "Additional_environment_variables": "RPP_NEUPAN_SCAN_SOURCE=dual RPP_NEUPAN_USE_MESH_SELF_FILTER=true",
+  "show_shell": "true"
+}
