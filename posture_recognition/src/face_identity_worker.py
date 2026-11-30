@@ -16,7 +16,7 @@ from scipy.optimize import linear_sum_assignment
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from face_robot.database import FaceDatabase
+from face_robot.database import FaceDatabase, l2_normalize
 from face_robot.engine import FaceEngine
 
 
@@ -177,7 +177,8 @@ def associate_faces(faces, track_ids, boxes, keypoints, image_shape,
 
 def recognize_tracks(engine, database, frame, track_ids, boxes, keypoints,
                      threshold, keypoint_confidence=0.35,
-                     min_assignment_iou=0.08, min_assignment_score=0.25):
+                     min_assignment_iou=0.08, min_assignment_score=0.25,
+                     on_assignments=None):
     """Detect faces once and bind them globally to YOLO pose tracks."""
     with contextlib.redirect_stdout(sys.stderr):
         faces = engine.detect(frame, max_faces=0)
@@ -185,6 +186,8 @@ def recognize_tracks(engine, database, frame, track_ids, boxes, keypoints,
         faces, track_ids, boxes, keypoints, frame.shape,
         confidence_threshold=keypoint_confidence,
         min_iou=min_assignment_iou, min_score=min_assignment_score)
+    if on_assignments is not None:
+        on_assignments(assignments)
     matches = []
     for track_id, face, virtual_box, assignment_score in assignments:
         match = database.match(face.embedding, threshold)
@@ -199,6 +202,46 @@ def recognize_tracks(engine, database, frame, track_ids, boxes, keypoints,
             "assignment_score": round(assignment_score, 4),
         })
     return matches
+
+
+class SessionEnrollment:
+    """Collect samples from the face associated with the selected pose track."""
+
+    def __init__(self):
+        self.database = FaceDatabase(None)
+        self.request_id = None
+        self.samples = []
+        self.result = None
+
+    def collect(self, request, assignments, threshold):
+        if request is None:
+            return None
+        request_id = request["id"]
+        if self.request_id != request_id:
+            self.request_id, self.samples, self.result = request_id, [], None
+        if self.result is not None:
+            return self.result
+        label = request["label"]
+        if self.database.contains(label):
+            self.result = {"id": request_id, "ok": False, "reason": "LABEL_ALREADY_REGISTERED"}
+            return self.result
+        for track_id, face, _, _ in assignments:
+            if track_id != request["track_id"]:
+                continue
+            x1, y1, x2, y2 = face.bbox
+            if min(x2 - x1, y2 - y1) < 65:
+                break
+            candidate = l2_normalize(face.embedding)
+            known = self.database.match(candidate, threshold)
+            if known.known or (self.samples and float(self.samples[0] @ candidate) < threshold):
+                self.result = {"id": request_id, "ok": False, "reason": "TARGET_IDENTITY_CONFLICT"}
+                return self.result
+            self.samples.append(candidate)
+            if len(self.samples) == 10:
+                self.database.upsert(label, np.mean(np.stack(self.samples), axis=0))
+                self.result = {"id": request_id, "ok": True, "samples": len(self.samples)}
+            break
+        return self.result
 
 
 def emit(payload):
@@ -221,6 +264,8 @@ def main():
     args = parser.parse_args()
 
     database = FaceDatabase(args.database)
+    session = None
+    enrollment = None
     with contextlib.redirect_stdout(sys.stderr):
         engine = FaceEngine(
             provider=args.provider,
@@ -240,12 +285,26 @@ def main():
             track_ids = packet["track_ids"].tolist()
             boxes = packet["boxes"].tolist()
             keypoints = packet["keypoints"]
+            request = json.loads(str(packet["identity_request"])) if "identity_request" in packet else None
+        session_id = request["session"] if request else None
+        if session_id != session:
+            session = session_id
+            enrollment = SessionEnrollment() if session is not None else None
+        result = None
+
+        def collect(assignments):
+            nonlocal result
+            result = enrollment.collect(request.get("enrollment"), assignments, args.threshold)
+
         matches = recognize_tracks(
-            engine, database, frame, track_ids, boxes, keypoints,
+            engine, enrollment.database if enrollment else database, frame, track_ids, boxes, keypoints,
             args.threshold, keypoint_confidence=args.keypoint_confidence,
             min_assignment_iou=args.min_assignment_iou,
-            min_assignment_score=args.min_assignment_score)
-        emit({"sequence": sequence, "matches": matches})
+            min_assignment_score=args.min_assignment_score,
+            on_assignments=collect if enrollment else None)
+        emit({"sequence": sequence, "matches": matches, "session": session,
+              "capture_stamp": request["capture_stamp"] if request else None,
+              "enrollment": result})
 
 
 if __name__ == "__main__":

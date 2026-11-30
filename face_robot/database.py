@@ -26,14 +26,14 @@ class MatchResult:
 class FaceDatabase:
     """Small, atomic NPZ-backed database with one prototype per person."""
 
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path).expanduser()
+    def __init__(self, path: str | Path | None) -> None:
+        self.path = Path(path).expanduser() if path is not None else None
         self.names: list[str] = []
         self.embeddings = np.empty((0, 0), dtype=np.float32)
         self.load()
 
     def load(self) -> None:
-        if not self.path.exists():
+        if self.path is None or not self.path.exists():
             self.names = []
             self.embeddings = np.empty((0, 0), dtype=np.float32)
             return
@@ -119,6 +119,8 @@ class FaceDatabase:
         )
 
     def _save_atomic(self) -> None:
+        if self.path is None:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path: Path | None = None
         try:

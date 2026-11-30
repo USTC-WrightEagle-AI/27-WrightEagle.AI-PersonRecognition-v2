@@ -40,6 +40,7 @@ def resolve_path(value, config_path):
 
 
 class PoseClassifier3DNode(Node):
+    task_session = False
 
     @staticmethod
     def _json_default(value):
@@ -48,7 +49,7 @@ class PoseClassifier3DNode(Node):
         raise TypeError(f"{type(value).__name__} 不支持 JSON 序列化")
 
     def __init__(self, config_path=None, debug=False, publish_image=True,
-                 frame_skip=0):
+                 frame_skip=0, task_session=False):
         super().__init__("pose_classifier_3d_node")
         config_path = config_path or os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -169,7 +170,12 @@ class PoseClassifier3DNode(Node):
             history_size=cfg_face.get("history_size", 5),
             max_track_age=cfg_face.get("max_track_age", 45))
         self.face_client = None
-        if cfg_face.get("enabled", True):
+        self.task_session = task_session
+        self.identity_session = None
+        self.enrollment = None
+        self.face_evidence = {}
+        self.active_tracks = set()
+        if task_session or cfg_face.get("enabled", True):
             self.face_client = FaceRecognitionClient(
                 python=cfg_face["python"],
                 worker=resolve_path(cfg_face["worker"], config_path),
@@ -184,6 +190,10 @@ class PoseClassifier3DNode(Node):
                 min_assignment_score=cfg_face.get(
                     "min_assignment_score", 0.25))
             self.get_logger().info("人脸识别子进程已启动")
+        if task_session:
+            self.enrollment_pub = self.create_publisher(String, "/person_enrollment/result", 10)
+            self.enrollment_sub = self.create_subscription(
+                String, "/person_enrollment/request", self._enrollment_request, 10)
         self.bridge = CvBridge()
         self.frame_count = 0
         self.last_callback_time = None
@@ -326,7 +336,60 @@ class PoseClassifier3DNode(Node):
                 "warning", "camera_info", 5.0,
                 f"忽略无效 CameraInfo: {exc}")
 
-    def _detect_and_classify(self, frame, depth_image, debug=False):
+    def _enrollment_result(self, request_id, ok, **details):
+        self.enrollment_pub.publish(String(data=json.dumps({
+            "id": request_id, "session": self.identity_session, "ok": ok, **details,
+        })))
+
+    def _enrollment_request(self, message):
+        try:
+            request = json.loads(message.data)
+            request_id, session = request["id"], request["session"]
+        except (ValueError, TypeError, KeyError):
+            return
+        if not isinstance(request_id, str) or not isinstance(session, str) or not session:
+            return
+        if request.get("op") == "start":
+            if session != self.identity_session:
+                self.identity_session = session
+                self.enrollment = None
+                self.face_evidence.clear()
+                self.name_binder.states.clear()
+            self._enrollment_result(request_id, True)
+            return
+        if session != self.identity_session or request.get("op") != "enroll":
+            return
+        track_id, label = request.get("track_id"), request.get("label")
+        if (self.enrollment is not None or type(track_id) is not int or track_id not in self.active_tracks
+                or not isinstance(label, str) or not label.strip() or not label.isidentifier()):
+            self._enrollment_result(request_id, False, reason="TARGET_UNAVAILABLE_OR_BUSY")
+            return
+        self.enrollment = {"id": request_id, "track_id": track_id, "label": label,
+                           "deadline": time.monotonic() + 20.}
+
+    def _task_face_response(self, response, active_tracks, capture_stamp):
+        self.active_tracks = set(active_tracks)
+        self.face_evidence = {track: value for track, value in self.face_evidence.items()
+                              if track in self.active_tracks and 0 <= capture_stamp - value[1] <= .8}
+        observations = []
+        if response is not None and response.get("session") == self.identity_session:
+            face_stamp = response.get("capture_stamp")
+            if face_stamp is not None and 0 <= capture_stamp - face_stamp <= .8:
+                observations = [row for row in response["matches"] if row["track_id"] in self.active_tracks]
+                for row in observations:
+                    if row["known"]:
+                        self.face_evidence[row["track_id"]] = row["name"], face_stamp
+                result = response.get("enrollment")
+                if self.enrollment is not None and result is not None and result["id"] == self.enrollment["id"]:
+                    details = {key: result[key] for key in ("samples", "reason") if key in result}
+                    self._enrollment_result(result["id"], result["ok"], **details)
+                    self.enrollment = None
+        if self.enrollment is not None and time.monotonic() >= self.enrollment["deadline"]:
+            self._enrollment_result(self.enrollment["id"], False, reason="TARGET_LOST_OR_INSUFFICIENT_SAMPLES")
+            self.enrollment = None
+        return observations
+
+    def _detect_and_classify(self, frame, depth_image, debug=False, capture_stamp=None):
         """ByteTrack + pose + 3D localization + asynchronous identity."""
         outputs = self.model.track(
             frame, conf=self.conf_threshold, imgsz=self.input_size,
@@ -338,8 +401,10 @@ class PoseClassifier3DNode(Node):
             self.classifier.classify_batch(
                 [], frame=frame, down_axis=self.down_axis, debug=debug)
             face_response = self.face_client.poll() if self.face_client else None
-            self.name_binder.update(
-                [], face_response.get("matches", []) if face_response else [])
+            observations = face_response.get("matches", []) if face_response else []
+            if self.task_session:
+                observations = self._task_face_response(face_response, [], capture_stamp)
+            self.name_binder.update([], observations)
             return results
 
         kp_list = outputs[0].keypoints
@@ -378,10 +443,18 @@ class PoseClassifier3DNode(Node):
         face_response = self.face_client.poll() if self.face_client else None
         observations = face_response.get("matches", []) if face_response else []
         active_track_ids = [item["track_id"] for item in detections]
+        if self.task_session:
+            observations = self._task_face_response(face_response, active_track_ids, capture_stamp)
         self.name_binder.update(active_track_ids, observations)
         if (self.face_client is not None and
+                (not self.task_session or self.identity_session is not None) and
                 self.frame_sequence % self.face_interval == 0):
-            self.face_client.submit(self.frame_sequence, frame, detections)
+            if self.task_session:
+                request = {"session": self.identity_session, "capture_stamp": capture_stamp,
+                           "enrollment": self.enrollment}
+                self.face_client.submit(self.frame_sequence, frame, detections, request)
+            else:
+                self.face_client.submit(self.frame_sequence, frame, detections)
         if self.face_client is not None:
             error = self.face_client.pop_error()
             if error:
@@ -405,6 +478,10 @@ class PoseClassifier3DNode(Node):
                 # 仅供当前帧可视化使用，发布 JSON 前会剔除。
                 "_keypoints_2d": detection["kpts_2d"].copy(),
             }
+            if self.task_session:
+                evidence = self.face_evidence.get(track_id)
+                if evidence is not None and identity["known"] and evidence[0] == identity["name"]:
+                    entry["identity_observed_at"] = evidence[1]
             if prediction.get("features"):
                 entry["features"] = prediction["features"]
             distance_m = detection.get("distance_m", float("inf"))
@@ -565,7 +642,8 @@ class PoseClassifier3DNode(Node):
 
         # 检测 + 分类
         self.frame_sequence += 1
-        results = self._detect_and_classify(frame, depth_image, debug=self.debug)
+        capture_stamp = rgb_msg.header.stamp.sec + rgb_msg.header.stamp.nanosec * 1e-9
+        results = self._detect_and_classify(frame, depth_image, debug=self.debug, capture_stamp=capture_stamp)
 
         dt = time.perf_counter() - t0
         process_fps = 1.0 / dt if dt > 0 else 0
@@ -593,6 +671,8 @@ class PoseClassifier3DNode(Node):
             "num_persons": len(public_results),
             "persons": public_results,
         }
+        if self.task_session:
+            output["identity_session"] = self.identity_session
         self.results_pub.publish(
             String(data=json.dumps(
                 output, ensure_ascii=False, default=self._json_default)))
@@ -675,6 +755,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", dest="config_path")
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--no-image", action="store_true")
+    parser.add_argument("--task-session", action="store_true", help="Enable task-scoped enrollment in the face worker.")
     parser.add_argument("--frame-skip", type=int, default=0)
     args = parser.parse_args()
     rclpy.init(args=None)
@@ -684,7 +765,7 @@ if __name__ == "__main__":
             config_path=args.config_path,
             debug=args.debug,
             publish_image=not args.no_image,
-            frame_skip=args.frame_skip)
+            frame_skip=args.frame_skip, task_session=args.task_session)
         node.run()
     except KeyboardInterrupt:
         pass

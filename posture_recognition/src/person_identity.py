@@ -135,13 +135,14 @@ class FaceRecognitionClient:
                 packet = self.pending.get()
                 if packet is None:
                     return
-                sequence, frame, track_ids, boxes, keypoints = packet
+                sequence, frame, track_ids, boxes, keypoints, identity_request = packet
                 data = io.BytesIO()
                 np.savez_compressed(
                     data, sequence=np.asarray(sequence, dtype=np.int64),
                     frame=frame, track_ids=np.asarray(track_ids, dtype=np.int64),
                     boxes=np.asarray(boxes, dtype=np.int32),
-                    keypoints=np.asarray(keypoints, dtype=np.float32))
+                    keypoints=np.asarray(keypoints, dtype=np.float32),
+                    identity_request=json.dumps(identity_request))
                 payload = data.getvalue()
                 self.process.stdin.write(struct.pack("!I", len(payload)))
                 self.process.stdin.write(payload)
@@ -166,14 +167,14 @@ class FaceRecognitionClient:
                 with self.lock:
                     self.errors.append(str(exc))
 
-    def submit(self, sequence, frame, tracks):
+    def submit(self, sequence, frame, tracks, identity_request=None):
         if self.closed or self.process.poll() is not None or not tracks:
             return
         item = (
             int(sequence), np.ascontiguousarray(frame.copy()),
             [int(track["track_id"]) for track in tracks],
             [track["bbox"] for track in tracks],
-            [track["kpts_2d"] for track in tracks],
+            [track["kpts_2d"] for track in tracks], identity_request,
         )
         try:
             self.pending.put_nowait(item)
