@@ -189,7 +189,7 @@ class CameraSessionTests(unittest.TestCase):
                                 capture_output=True, env=env, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(output.read_text())[-1], '--help')
-        self.assertNotIn('即将录入', result.stdout)
+        self.assertNotIn('About to enroll', result.stdout)
 
 
 if __name__ == '__main__':

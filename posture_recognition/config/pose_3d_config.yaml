@@ -22,11 +22,11 @@ camera:
   # This does not depend on the unaccepted arm hand-eye rotation candidate.
   down_axis: [-0.004230, 0.997762, 0.066737]
 
-  # 深度图参数
+  # Depth image parameters
   depth:
-    min_valid: 0.3        # 最小有效深度（米），小于此值视为无效
-    max_valid: 10.0       # 最大有效深度（米），大于此值视为无效
-    hole_search_radius: 5 # 深度空洞邻域搜索半径（像素）
+    min_valid: 0.3        # Minimum valid depth in meters; smaller values are invalid
+    max_valid: 10.0       # Maximum valid depth in meters; larger values are invalid
+    hole_search_radius: 5 # Neighborhood search radius for depth holes in pixels
 
 model:
   # Portable PyTorch model; the upstream Jetson TensorRT engine is incompatible.
@@ -65,15 +65,15 @@ localization:
   publish_candidate_left_base: true
 
 classifier:
-  # POLAR 人体裁图五分类；骨架继续用于人脸关联和三维定位。
+  # Five-class POLAR body-crop classification; skeletons remain for face association and 3D localization.
   weights_path: "../models/resnet18_polar5.pth"
   device: "cuda"
   batch_size: 16
   cpu_threads: 4
   crop_margin: 0.05
-  # 0 关闭低分拒识；ResNet18 分数未校准，不能沿用 TCN 的 0.4。
+  # 0 disables low-confidence rejection; ResNet18 scores are uncalibrated, so do not reuse TCN's 0.4.
   confidence_threshold: 0.0
-  # 每个 ByteTrack ID 独立平滑；1.0 为完全使用当前帧。
+  # Smooth independently per ByteTrack ID; 1.0 uses only the current frame.
   smoothing_alpha: 0.6
   min_history: 1
   max_track_age: 15

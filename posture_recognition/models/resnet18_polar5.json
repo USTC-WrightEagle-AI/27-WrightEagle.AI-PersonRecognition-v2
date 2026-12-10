@@ -1,6 +1,6 @@
 {
   "file": "resnet18_polar5.pth",
-  "sha256": "3ef34071e0991e9c5f8a02bb7a6765ce028c49a8a6e6bf634f3b20056207b46f",
+  "sha256": "95284f6399206b62d6b995c7ede0bd8c65574ff2d8f40436d86a3cfdf541cea0",
   "source": "POLAR/runs/resnet18_polar5_20261108_01/best_model.pth",
   "architecture": "ResNet18",
   "initialization": "ImageNet pretrained; POLAR five-class fine-tuning",

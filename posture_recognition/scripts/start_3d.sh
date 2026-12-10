@@ -8,15 +8,15 @@ ROS_SETUP="${POSE_ROS_SETUP:-/opt/ros/humble/setup.bash}"
 PYTHON="${POSE_PYTHON:-/home/rpp/miniconda3/envs/foundationpose/bin/python}"
 
 if [[ ! -f "${ROS_SETUP}" ]]; then
-    echo "[ERROR] ROS 2 环境不存在: ${ROS_SETUP}" >&2
+    echo "[ERROR] ROS 2 environment not found: ${ROS_SETUP}" >&2
     exit 1
 fi
 if [[ ! -x "${PYTHON}" ]]; then
-    echo "[ERROR] 姿态识别 Python 不存在: ${PYTHON}" >&2
+    echo "[ERROR] Posture recognition Python not found: ${PYTHON}" >&2
     exit 1
 fi
 if [[ ! -f "${CONFIG_PATH}" ]]; then
-    echo "[ERROR] 配置文件不存在: ${CONFIG_PATH}" >&2
+    echo "[ERROR] Configuration file not found: ${CONFIG_PATH}" >&2
     exit 1
 fi
 CONFIG_PATH="$(realpath "${CONFIG_PATH}")"
@@ -28,7 +28,7 @@ set -u
 export PYTHONPATH="${ROOT_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
 
 if ! "${PYTHON}" -c 'import rclpy, cv_bridge, torch, torchvision, ultralytics, yaml' >/dev/null; then
-    echo "[ERROR] Python 环境缺少 ROS 2、匹配的 PyTorch/TorchVision 或 Ultralytics 依赖" >&2
+    echo "[ERROR] Python environment is missing ROS 2, compatible PyTorch/TorchVision, or Ultralytics dependencies" >&2
     exit 1
 fi
 
@@ -41,8 +41,8 @@ for topic in \
     if ! /usr/bin/python3 /opt/ros/humble/bin/ros2 topic info \
             --no-daemon --spin-time 5 "${topic}" 2>/dev/null | \
             grep 'Publisher count: [1-9]' >/dev/null; then
-        echo "[ERROR] 头部相机话题没有发布者: ${topic}" >&2
-        echo "        请先启动机器人 camera bringup。" >&2
+        echo "[ERROR] No publisher for head camera topic: ${topic}" >&2
+        echo "        Start the robot camera bringup first." >&2
         exit 1
     fi
 done

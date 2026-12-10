@@ -63,11 +63,11 @@ class ProfileLease:
             desired.update({'depth_module.depth_profile': target,
                             'enable_depth': True, 'align_depth.enable': True})
         if all(before[key] == value for key, value in desired.items()):
-            log('相机已使用所需配置，无需切换。')
+            log('Camera already uses the required configuration; no switch needed.')
             return
         self.save(before)
-        log(f"临时切换到 {target}；退出后恢复 RGB={before['rgb_camera.color_profile']}、"
-            f"Depth={before['depth_module.depth_profile']}。")
+        log(f"Temporarily switching to {target}; on exit restore RGB={before['rgb_camera.color_profile']}, "
+            f"Depth={before['depth_module.depth_profile']}.")
         self.apply(desired)
 
     def apply(self, values):
@@ -101,7 +101,7 @@ class ProfileLease:
         self.io.wait_restored(self.before)
         self.journal.unlink(missing_ok=True)
         self.before = None
-        log('已恢复进入脚本前的相机配置。')
+        log('Restored the camera configuration from before script execution.')
 
 
 class RestartLease(ProfileLease):
@@ -120,14 +120,14 @@ class RestartLease(ProfileLease):
             desired.update({'depth_module.depth_profile': target, 'enable_depth': True,
                             'align_depth.enable': True})
         if all(before[key] == value for key, value in desired.items()):
-            log('相机已使用所需配置，无需切换。')
+            log('Camera already uses the required configuration; no switch needed.')
             return
         # Snapshot the launch command, environment and live parameter values
         # BEFORE stopping the original head process. No other camera is touched.
         self.original = snapshot(self.journal.parent, before)
         self.before = before
         write_json(self.journal, {'node': NODE, 'before': before, 'restart': self.original})
-        log(f"受控重启头部相机至 {target}；结束后恢复原配置。")
+        log(f"Performing a controlled head camera restart to {target}; the original configuration will be restored afterward.")
         stop_record(self.original)
         self.io.wait_node_gone()
         start_guardian(self.journal.parent, self.original, {**before, **desired})
@@ -154,9 +154,9 @@ class RestartLease(ProfileLease):
             if self.io.wait_parameters() != self.before:
                 raise RuntimeError('Restored camera parameter readback differs')
             self.io.wait_restored(self.before)
-            log('已恢复进入脚本前的相机配置。')
+            log('Restored the camera configuration from before script execution.')
         else:
-            log('原机器人启动程序已退出，已关闭临时相机。')
+            log('Original robot launcher exited; temporary camera stopped.')
         self.journal.unlink(missing_ok=True)
         self.before = self.original = None
 
@@ -186,19 +186,19 @@ class RosCamera:
             if time.monotonic() - start >= 2 and found and self.get_client.service_is_ready():
                 return True
         if found and not self.get_client.wait_for_service(timeout_sec=5):
-            raise RuntimeError('已有 /head/camera 节点，但参数服务不可用；不会再启动重复节点。')
+            raise RuntimeError('A /head/camera node already exists but its parameter service is unavailable; no duplicate node will be started.')
         ready = self.get_client.service_is_ready()
         if not ready:
             from camera_process import find_head
             if find_head() is not None:
-                raise RuntimeError('头部相机进程已存在，但当前 ROS 环境不可见；请检查 ROS_LOCALHOST_ONLY、ROS_DOMAIN_ID 和 RMW_IMPLEMENTATION，不会重复启动相机。')
+                raise RuntimeError('A head camera process already exists but is invisible in the current ROS environment; check ROS_LOCALHOST_ONLY, ROS_DOMAIN_ID, and RMW_IMPLEMENTATION. No duplicate camera will be started.')
         return ready
 
     def assert_unique(self):
         count = sum(name == 'camera' and ns == '/head'
                     for name, ns in self.node.get_node_names_and_namespaces())
         if count > 1:
-            raise RuntimeError('发现多个 /head/camera 节点，请先关闭重复的相机启动程序。')
+            raise RuntimeError('Multiple /head/camera nodes found; stop duplicate camera launchers first.')
 
     def wait_node_gone(self):
         end = time.monotonic() + 20
@@ -256,7 +256,7 @@ class RosCamera:
             # is ready. Still throttle initialization probes to avoid hammering
             # the driver while it is declaring parameters.
             time.sleep(.2)
-        raise RuntimeError('等待相机完整参数初始化超时: ' + reason)
+        raise RuntimeError('Timed out waiting for full camera parameter initialization: ' + reason)
 
     def set(self, values):
         from rclpy.parameter import Parameter
@@ -280,7 +280,7 @@ class RosCamera:
         if profile(values['rgb_camera.color_profile']) != profile(target) or (
                 with_depth and profile(values['depth_module.depth_profile']) != profile(target)):
             raise RuntimeError('Camera profile changed during startup')
-        log('已收到所需分辨率的新图像，开始运行。')
+        log('Fresh images at the required resolution received; starting the application.')
 
     def wait_restored(self, values):
         streams = {}
@@ -327,7 +327,7 @@ class RosCamera:
                     if not paired:
                         continue
                 return
-            raise RuntimeError('相机配置后的新图像验证超时，收到的流: ' + ', '.join(latest))
+            raise RuntimeError('Timed out validating fresh images after camera configuration; streams received: ' + ', '.join(latest))
         finally:
             for sub in subs:
                 self.node.destroy_subscription(sub)
@@ -362,16 +362,16 @@ def run_command(command, *, viewer=None):
         if viewer:
             try:
                 window = subprocess.Popen(viewer, start_new_session=True)
-                log('已启动实时检测画面窗口。')
+                log('Live detection viewer window started.')
             except OSError as error:
-                log('无法打开检测画面窗口: ' + str(error))
+                log('Unable to open detection viewer window: ' + str(error))
         warned = False
         while child.poll() is None:
             if window is not None and window.poll() is not None and not warned:
                 if window.returncode:
-                    log(f'画面查看器异常退出，状态码 {window.returncode}；请检查上面的 GUI 错误。检测继续运行。')
+                    log(f'Image viewer exited unexpectedly with status {window.returncode}; check the GUI errors above. Detection continues.')
                 else:
-                    log('画面窗口已关闭，检测继续运行；终端按 Ctrl+C 结束检测。')
+                    log('Viewer window closed; detection continues. Press Ctrl+C in the terminal to stop.')
                 warned = True
             time.sleep(.1)
         code = child.returncode
@@ -391,7 +391,7 @@ def detection_viewer(mode, command):
     if len(command) < 2 or Path(command[1]).name != 'start_3d.sh':
         return None
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
-        log('未发现桌面显示环境；检测结果图像仍发布到 /pose_classifier_3d/image。')
+        log('No desktop display found; detection images are still published to /pose_classifier_3d/image.')
         return None
     return ['bash', str(ROOT / 'posture_recognition/scripts/view_image.sh')]
 
@@ -407,15 +407,15 @@ def camera_lock():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError('另一个录入/检测任务正在使用头部相机，请先结束该任务。') from None
+            raise RuntimeError('Another enrollment/detection task is using the head camera; stop that task first.') from None
         yield runtime / 'restore.json'
 
 
 def start_camera(serial, target, with_depth):
     from ament_index_python.packages import get_package_prefix
     executable = Path(get_package_prefix('realsense2_camera')) / 'lib/realsense2_camera/realsense2_camera_node'
-    log('未发现头部相机节点，临时启动头部 D455；结束后关闭。')
-    log('相机驱动: ' + str(executable))
+    log('No head camera node found; starting the head D455 temporarily and stopping it afterward.')
+    log('Camera driver: ' + str(executable))
     command = [str(executable), '--ros-args', '-r', '__node:=camera', '-r', '__ns:=/head']
     parameters = {'serial_no': '_' + serial, 'camera_name': 'head_camera', 'publish_tf': False,
                   'enable_color': True, 'enable_depth': with_depth,
@@ -441,7 +441,7 @@ def supervise(io, journal, serial, target, with_depth, command, *, restore_only=
     try:
         if restore_only:
             if not journal.exists():
-                log('没有待恢复的相机配置。')
+                log('No camera configuration is pending restoration.')
                 return 0
             record = json.loads(journal.read_text())
             if record['node'] != NODE or set(record['before']) != set(PARAMETERS):
@@ -453,7 +453,7 @@ def supervise(io, journal, serial, target, with_depth, command, *, restore_only=
             lease.restore()
             return 0
         if journal.exists():
-            raise RuntimeError('发现上次未完成的恢复记录，请先运行 scripts/restore_camera.sh。')
+            raise RuntimeError('An incomplete restore record from the previous run was found; run scripts/restore_camera.sh first.')
         if not io.discover():
             camera = start_camera(serial, target, with_depth)
         io.wait_parameters(process=camera)
@@ -468,7 +468,7 @@ def supervise(io, journal, serial, target, with_depth, command, *, restore_only=
                     try:
                         lease.restore()
                     except Exception:
-                        log('相机恢复未完成，保留了参数快照。原相机在线后请运行 scripts/restore_camera.sh。')
+                        log('Camera restoration is incomplete; the parameter snapshot was retained. Run scripts/restore_camera.sh once the original camera is online.')
                         raise
             finally:
                 if camera is not None:
@@ -560,7 +560,7 @@ if __name__ == '__main__':
     try:
         raise SystemExit(main())
     except KeyboardInterrupt:
-        log('任务已中断。')
+        log('Task interrupted.')
         raise SystemExit(130)
     except Exception as error:
         log('ERROR: ' + str(error))

@@ -12,12 +12,12 @@ from tcn_model import model_from_checkpoint
 
 POSE_CLASSES = ["standing", "sitting", "squatting", "lying", "bending"]
 CN_LABELS = {
-    "standing": "站立",
-    "sitting": "坐下",
-    "squatting": "蹲",
-    "lying": "躺",
-    "bending": "弯腰",
-    "unknown": "未知",
+    "standing": "standing",
+    "sitting": "sitting",
+    "squatting": "squatting",
+    "lying": "lying",
+    "bending": "bending",
+    "unknown": "unknown",
 }
 
 

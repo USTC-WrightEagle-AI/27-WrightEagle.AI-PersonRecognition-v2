@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# 一键录入：自动临时切换头部相机配置，结束后恢复。
-# 用法: ./scripts/enroll_face.sh [remember_person.py 的额外参数...]
+# One-command enrollment: temporarily switch the head camera configuration and restore it afterward.
+# Usage: ./scripts/enroll_face.sh [additional remember_person.py arguments...]
 set -eo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROS_SETUP="${FACE_ROS_SETUP:-/opt/ros/humble/setup.bash}"
 PYTHON="${FACE_PYTHON:-/home/rpp/miniconda3/envs/robot-face/bin/python}"
 if [[ ! -x "${PYTHON}" ]]; then
-    echo "[ERROR] 人脸 Python 不存在: ${PYTHON}" >&2
+    echo "[ERROR] Face recognition Python not found: ${PYTHON}" >&2
     exit 1
 fi
 for ARG in "$@"; do
@@ -16,7 +16,7 @@ for ARG in "$@"; do
     fi
 done
 if [[ ! -f "${ROS_SETUP}" ]]; then
-    echo "[ERROR] ROS 2 环境不存在: ${ROS_SETUP}" >&2
+    echo "[ERROR] ROS 2 environment not found: ${ROS_SETUP}" >&2
     exit 1
 fi
 trim() {
@@ -27,16 +27,16 @@ trim() {
 }
 NAME=""
 while [[ -z "${NAME}" ]]; do
-    if ! read -r -p "请输入要录入的姓名: " INPUT; then
-        echo "[ERROR] 未输入姓名，取消录入。" >&2
+    if ! read -r -p "Enter the name to enroll: " INPUT; then
+        echo "[ERROR] No name entered; enrollment canceled." >&2
         exit 1
     fi
     NAME="$(trim "${INPUT}")"
     if [[ -z "${NAME}" ]]; then
-        echo "[WARN] 姓名不能为空，请重新输入。" >&2
+        echo "[WARN] Name cannot be empty; please try again." >&2
     fi
 done
-echo "[INFO] 即将录入 '${NAME}'（同名数据将被覆盖），按 q 取消。"
+echo "[INFO] About to enroll '${NAME}' (existing data with this name will be overwritten); press q to cancel."
 # shellcheck disable=SC1090
 source "${SCRIPT_DIR}/ros_environment.sh"
 set -u

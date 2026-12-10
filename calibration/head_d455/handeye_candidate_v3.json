@@ -141,7 +141,7 @@
     "passed": false,
     "mean_translation_limit_mm": 5.0,
     "mean_rotation_limit_deg": 0.3,
-    "note": "仅为采集样本的一致性检查；投入抓取前仍需独立位置精度验证。"
+    "note": "For consistency checking of collected samples only; independent position accuracy validation is still required before grasping."
   },
   "calibration_session": {
     "schema_version": 2,
