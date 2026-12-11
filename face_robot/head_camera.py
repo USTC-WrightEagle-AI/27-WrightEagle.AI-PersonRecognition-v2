@@ -44,12 +44,14 @@ def load_head_configuration(directory):
     return session, intrinsics
 
 
-def validate_camera_parameters(width, height, values, coefficients, expected):
+def validate_camera_parameters(width, height, values, coefficients, expected, *, focal_rtol=0.005):
+    if not 0 <= focal_rtol < 1:
+        raise ValueError("Head focal length relative tolerance is invalid")
     k = np.asarray(expected['camera_matrix'])
     size = expected['image_size_px']
     # RealSense thermal compensation can slightly update fx/fy at runtime.
     if (width != size['width'] or height != size['height']
-            or not np.allclose(values[:2],[k[0,0],k[1,1]],rtol=.005,atol=1e-5)
+            or not np.allclose(values[:2],[k[0,0],k[1,1]],rtol=focal_rtol,atol=1e-5)
             or not np.allclose(values[2:],[k[0,2],k[1,2]],rtol=0,atol=1e-4)
             or len(coefficients) != len(expected['distortion_coefficients'])
             or not np.allclose(coefficients,expected['distortion_coefficients'],rtol=0,atol=1e-7)):

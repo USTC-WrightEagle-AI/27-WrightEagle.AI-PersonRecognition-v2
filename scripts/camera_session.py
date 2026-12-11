@@ -200,6 +200,9 @@ class RosCamera:
         if count > 1:
             raise RuntimeError('Multiple /head/camera nodes found; stop duplicate camera launchers first.')
 
+    def is_sdk(self):
+        return ('head_camera_sdk', '/') in self.node.get_node_names_and_namespaces()
+
     def wait_node_gone(self):
         end = time.monotonic() + 20
         while time.monotonic() < end:
@@ -435,7 +438,29 @@ def start_camera(serial, target, with_depth):
                             preexec_fn=parent_death_signal)
 
 
-def supervise(io, journal, serial, target, with_depth, command, *, restore_only=False, lease_factory=ProfileLease, viewer=None):
+def sdk_enrollment_command(io, command):
+    """Reuse the resident SDK stream with calibration for its actual profile."""
+    values = io.get(PARAMETERS[:3])
+    serial = str(values['serial_no']).lstrip('_')
+    target = values['rgb_camera.color_profile']
+    width, height, fps = profile(target)
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--calibration-dir', type=Path, default=ROOT / 'calibration/head_d455')
+    args, _ = parser.parse_known_args(command[2:])
+    candidates = [args.calibration_dir]
+    for directory in candidates:
+        session_file = directory / 'session.json'
+        if not session_file.is_file():
+            continue
+        session = json.loads(session_file.read_text())
+        if (session.get('serial'), session.get('width'), session.get('height'), session.get('fps')) == (serial, width, height, fps):
+            log(f'Reusing SDK camera at {target}; calibration: {directory}')
+            return (command[:2] + ['--calibration-dir', str(directory.resolve())] + command[2:],
+                    serial, target)
+    raise RuntimeError(f'No matching enrollment calibration for SDK camera {serial} at {target}.')
+
+
+def supervise(io, journal, serial, target, with_depth, command, *, restore_only=False, lease_factory=ProfileLease, viewer=None, sdk_enrollment=False):
     lease = lease_factory(io, journal)
     camera = None
     try:
@@ -456,6 +481,10 @@ def supervise(io, journal, serial, target, with_depth, command, *, restore_only=
             raise RuntimeError('An incomplete restore record from the previous run was found; run scripts/restore_camera.sh first.')
         if not io.discover():
             camera = start_camera(serial, target, with_depth)
+        if sdk_enrollment and io.is_sdk():
+            command, serial, target = sdk_enrollment_command(io, command)
+            io.wait_live(serial, target, with_depth)
+            return run_command(command)
         io.wait_parameters(process=camera)
         lease.prepare(serial, target, with_depth)
         io.wait_live(serial, target, with_depth)
@@ -498,7 +527,7 @@ def settings(mode, arguments):
         parser = argparse.ArgumentParser(add_help=False)
         parser.add_argument('--camera', default='head')
         parser.add_argument('--head-backend', default='ros')
-        parser.add_argument('--calibration-dir', type=Path, default=ROOT / 'calibration/head_d455_hd')
+        parser.add_argument('--calibration-dir', type=Path, default=ROOT / 'calibration/head_d455')
         parser.add_argument('--depth-filter', action=argparse.BooleanOptionalAction, default=True)
         args, _ = parser.parse_known_args(arguments)
         if args.camera != 'head' or args.head_backend != 'ros':
@@ -551,7 +580,8 @@ def main():
         try:
             factory = RestartLease if args.switch_method == 'restart' else ProfileLease
             return supervise(io, journal, *(options or ('', '', False)), command,
-                             restore_only=args.restore, lease_factory=factory, viewer=viewer)
+                             restore_only=args.restore, lease_factory=factory, viewer=viewer,
+                             sdk_enrollment=args.mode == 'enroll')
         finally:
             io.close()
 

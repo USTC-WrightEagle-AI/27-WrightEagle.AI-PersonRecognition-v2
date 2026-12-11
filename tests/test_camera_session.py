@@ -58,6 +58,36 @@ class FakeCamera:
 
 
 class CameraSessionTests(unittest.TestCase):
+    def test_sdk_enrollment_reuses_live_profile_without_driver_parameters(self):
+        io = FakeCamera()
+        io.is_sdk = lambda: True
+        command = ['python', 'remember_person.py', '--replace', '--', 'Guest']
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / 'restore.json'
+            with mock.patch.object(module, 'run_command', return_value=0) as run:
+                result = module.supervise(io, journal, DEFAULT['serial_no'], '640,480,15',
+                                          True, command, sdk_enrollment=True)
+            self.assertEqual(result, 0)
+            forwarded = run.call_args.args[0]
+            self.assertEqual(forwarded[-2:], ['--', 'Guest'])
+            self.assertEqual(forwarded[2], '--calibration-dir')
+            self.assertEqual(io.writes, [])
+            self.assertFalse(journal.exists())
+
+    def test_sdk_enrollment_does_not_adopt_an_hd_stream_by_default(self):
+        io = FakeCamera()
+        io.values['rgb_camera.color_profile'] = TARGET
+        with self.assertRaisesRegex(RuntimeError, 'No matching enrollment calibration'):
+            module.sdk_enrollment_command(io, ['python', 'remember_person.py', '--', 'Guest'])
+
+    def test_sdk_enrollment_rejects_explicit_mismatched_calibration(self):
+        io = FakeCamera()
+        io.values['rgb_camera.color_profile'] = '640,480,15'
+        command = ['python', 'remember_person.py', '--calibration-dir',
+                   str(ROOT / 'calibration/head_d455_hd'), '--', 'Guest']
+        with self.assertRaisesRegex(RuntimeError, 'No matching enrollment calibration'):
+            module.sdk_enrollment_command(io, command)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -185,6 +215,9 @@ class CameraSessionTests(unittest.TestCase):
         args = json.loads(output.read_text())
         self.assertEqual(args[-2:], ['--', 'TEST ONLY'])
         self.assertIn('--no-depth-filter', args)
+        self.assertEqual(args[args.index('--calibration-dir') + 1], str(ROOT / 'calibration/head_d455'))
+        for flag, value in (('--width', '640'), ('--height', '480'), ('--fps', '15')):
+            self.assertEqual(args[args.index(flag) + 1], value)
         result = subprocess.run(['bash', script, '--help'], input='', text=True,
                                 capture_output=True, env=env, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)

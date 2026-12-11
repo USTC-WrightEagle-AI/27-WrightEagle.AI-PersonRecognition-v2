@@ -1,15 +1,14 @@
 # 27-WrightEagle.PersonRecognition-v2
 
-[Chinese](readme_zh.md)
 Version using ResNet18 for posture recognition
 
 ## One-Command Scripts
 
-The repository path on the robot is `/home/rpp/Robocup/PersonRecognition-v2`. Both scripts automatically
-manage the head D455's temporary resolution, without manually killing or restarting camera processes.
+The repository path on the robot is `/home/rpp/Robocup/PersonRecognition-v2`. The enrollment script automatically
+manages the head D455's temporary resolution, without manually killing or restarting camera processes.
 
 - If `/head/camera` already exists, save the original RGB/depth profiles, stream enablement, depth alignment state, and launch arguments,
-  stop only the head camera process, and restart it with the required `1280,720,30` profile.
+  stop only the head camera process, and restart it with the fixed enrollment profile `640,480,15`.
   The local RealSense driver may block during dynamic profile changes, so a controlled restart is the default.
 - Before starting the application, verify fresh image dimensions and RGB-D timestamp pairing; restore the original configuration and exit if profiles mismatch or no new images arrive.
 - After enrollment, application errors, `Ctrl+C`, `SIGTERM`, or terminal closure, stop the application first, restore the original parameters,
@@ -30,8 +29,8 @@ the manager monitors the original launcher for the replacement head camera and c
 Restore records are stored in the user's private `/tmp/person-recognition-camera-UID-domain-DOMAIN/`
 and include camera parameters, the original launch command, original launcher identity, and camera process environment; no images or face information are included.
 Restart-based recovery requires the original robot launcher to remain running; records may be absent after a system reboot or `/tmp` cleanup.
-For manual camera management, disable automatic switching with `PERSON_CAMERA_AUTO=0 ./scripts/enroll_face.sh` or
-`PERSON_CAMERA_AUTO=0 ./scripts/start_detection.sh`.
+For manual camera management during enrollment, disable automatic switching with
+`PERSON_CAMERA_AUTO=0 ./scripts/enroll_face.sh`.
 
 One-command face enrollment: Enter the person's name when prompted (entries with the same name are overwritten automatically).
 After checking ROS and `robot-face`, the script calls `remember_person.py`:
@@ -40,7 +39,12 @@ After checking ROS and `robot-face`, the script calls `remember_person.py`:
 ./scripts/enroll_face.sh
 ```
 
-Both entry points load ROS Humble and the robot workspace `/home/rpp/rpp_ws/install/setup.bash`
+Head face enrollment is fixed to **640x480 at 15 FPS**, using `calibration/head_d455`.
+The launcher passes that profile explicitly, and direct `remember_person.py` enrollment uses the same defaults.
+An existing SDK stream is reused only when it matches this calibration; a mismatched stream is rejected
+instead of silently adopting a different resolution or frame rate.
+
+The enrollment entry point loads ROS Humble and the robot workspace `/home/rpp/rpp_ws/install/setup.bash`
 to use the workspace's RealSense driver. Set `PERSON_ROBOT_SETUP` to select another workspace setup file.
 If the desktop launcher does not set `ROS_LOCALHOST_ONLY`, the entry points default it to `1` to match the robot driver;
 explicit caller values are preserved. If a camera process exists but is invisible on the current ROS network, the script fails instead of starting a duplicate.
@@ -57,24 +61,54 @@ Extra arguments pass unchanged to `remember_person.py`, for example:
 Automatic ROS camera management is disabled when `--camera` selects another camera or `--head-backend sdk` is used;
 SDK mode still requires releasing the device first. `--help` displays arguments without requesting a name or starting the camera.
 
-One-command combined detection (face identity + posture classification + 3D position) delegates to
-`posture_recognition/scripts/start_3d.sh`, preparing the camera before checking the environment and dependencies.
-The target configuration is read from the file selected by `POSE_3D_CONFIG` or `--config`:
+Combined detection (face identity, posture classification and 3D position) uses separate camera and model controls:
 
 ```bash
-./scripts/start_detection.sh
-./scripts/start_detection.sh --no-image       # Disable visualization image publishing and the viewer window
-./scripts/start_detection.sh --frame-skip 1   # Process every other frame to reduce GPU usage
+source scripts/ros_environment.sh
+./scripts/camera.sh start
+./scripts/model.sh start
+bash posture_recognition/scripts/view_image.sh  # Open the live detection viewer
 ```
 
-On a desktop, a live detection viewer (`/pose_classifier_3d/image`) opens automatically by default.
-Pressing `Ctrl+C` in the terminal stops detection and the viewer, then restores the camera configuration.
-Closing only the viewer leaves detection running; without a desktop display, only the image topic is published.
-The starterButton "4-Combined Detection" button uses the same entry point and automatically shows the viewer.
+Both services run in the background. Closing the viewer leaves detection running.
+The default SDK camera profile is configured in `posture_recognition/config/pose_3d_config.yaml`.
+Stop the camera stream to release USB stream bandwidth while keeping models loaded;
+reopening the stream resumes detection. Stop each service explicitly when finished:
+
+```bash
+./scripts/model.sh status
+./scripts/camera.sh status
+./scripts/model.sh stop
+./scripts/camera.sh stop
+```
+
+`model.sh start` accepts detection arguments such as `--no-image`, `--frame-skip 1`
+and `--task-session`. Stop the model before restarting it with different arguments.
+
+Query current coordinates by enrolled name while the camera and detector are running:
+
+```bash
+./scripts/person_location.sh                 # Prompt for a name
+./scripts/person_location.sh "Alice" --timeout 20
+```
+
+The query prints one JSON record and exits. `camera_xyz_m` is `[x, y, z]` in meters
+in the camera optical frame (+X right, +Y down, +Z forward). The output includes
+the name, track ID, observation timestamp and coordinate frame. When available,
+`left_base_xyz_m` and `left_base_transform_validated` are included; the latter
+must be true for a validated transform. Names match exactly. Defaults are a
+10-second timeout and a 2-second maximum observation age (`--max-age`). Unknown
+identities or invalid depth keep waiting; timeout or ambiguous duplicate names
+return exit code 1, success returns 0. The query does not start the camera or model.
 
 Result topics are `/pose_classifier_3d/results` and `/person_identity_locations`;
-see `posture_recognition/README.md` for field definitions. If `data/faces.npz` does not exist,
+see `posture_recognition/README.md` for field definitions. If `date/faces.npz` does not exist,
 detection still runs but all names are `Unknown`; enroll faces with the enrollment script first.
+
+
+After enrollment reports `Saved ...`, the running detector automatically reloads the persistent
+face database on its next face-recognition request. Database changes also clear previous name
+bindings so that new results are confirmed again. Restarting detection after each enrollment is unnecessary.
 
 ## Face Enrollment
 
@@ -85,9 +119,9 @@ source /opt/ros/humble/setup.bash
 /home/rpp/miniconda3/envs/robot-face/bin/python remember_person.py PERSON_NAME --replace
 ```
 
-The camera serial must be `260722304986`, with both RGB and depth using `1280,720,30`,
+The camera serial must be `260722304986`, with both RGB and depth using `640,480,15`,
 and aligned depth enabled. Run only one `/head/camera` node. Replace `PERSON_NAME` with the person's name;
-`--replace` overwrites an entry with that name. Face databases and captured data under `data/` remain local and are not committed to Git.
+`--replace` overwrites an entry with that name. Face databases and captured data under `date/` remain local and are not committed to Git.
 
 The nearest person is selected by depth by default. RGB and depth are paired using bounded queues with a maximum timestamp gap of
 50 ms; frames queued for more than 0.5 seconds are dropped. On pairing failure, errors separately report

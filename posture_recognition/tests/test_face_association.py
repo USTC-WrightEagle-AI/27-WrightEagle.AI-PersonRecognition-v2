@@ -16,7 +16,7 @@ for path in (PROJECT_ROOT, SRC_DIR):
         sys.path.insert(0, path)
 
 from face_identity_worker import (  # noqa: E402
-    associate_faces, recognize_tracks, virtual_face_box)
+    SessionEnrollment, associate_faces, recognize_tracks, virtual_face_box)
 from face_robot.engine import DetectedFace  # noqa: E402
 
 
@@ -99,6 +99,25 @@ class FaceAssociationTest(unittest.TestCase):
         self.assertEqual([((480, 640, 3), 0)], calls)
         self.assertEqual({11, 22}, {item["track_id"] for item in matches})
         self.assertTrue(all("virtual_face_bbox" in item for item in matches))
+
+
+class SessionEnrollmentTest(unittest.TestCase):
+    def test_label_only_enrollment_uses_one_face_across_track_changes(self):
+        enrollment = SessionEnrollment()
+        existing = DetectedFace(bbox=(0, 0, 80, 80), detection_score=.9, embedding=np.array([0., 1., 0.]))
+        guest = DetectedFace(bbox=(0, 0, 80, 80), detection_score=.9, embedding=np.array([1., 0., 0.]))
+        other = DetectedFace(bbox=(0, 0, 80, 80), detection_score=.9, embedding=np.array([0., 0., 1.]))
+        enrollment.database.upsert("guest_1", existing.embedding)
+        request = {"id": "enroll", "label": "guest_2"}
+
+        for _ in range(10):
+            self.assertIsNone(enrollment.collect(request, [(34, guest, None, 1.), (19, other, None, 1.)], .45))
+        self.assertEqual([], enrollment.samples)
+        for track in [34] * 4 + [28] * 5:
+            self.assertIsNone(enrollment.collect(request, [(3, existing, None, 1.), (track, guest, None, 1.)], .45))
+        result = enrollment.collect(request, [(28, guest, None, 1.)], .45)
+        self.assertEqual({"id": "enroll", "ok": True, "samples": 10}, result)
+        self.assertEqual("guest_2", enrollment.database.match(guest.embedding, .45).name)
 
 
 if __name__ == "__main__":

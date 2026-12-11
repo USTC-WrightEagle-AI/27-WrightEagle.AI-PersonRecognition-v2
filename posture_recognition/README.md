@@ -1,7 +1,5 @@
 # Human Static Posture Recognition with the Head Camera
 
-[Chinese](readme_zh.md)
-
 This directory was migrated from
 [`USTC-WrightEagle-AI/27-WrightEagle.Human-static-posture-recognition-by-pzy`](https://github.com/USTC-WrightEagle-AI/27-WrightEagle.Human-static-posture-recognition-by-pzy).
 The original project used ROS 1 Noetic and a different D455; this version supports this machine's ROS 2 Humble
@@ -32,16 +30,16 @@ score for candidate pairs. Lower thresholds improve long-distance recall but inc
 
 - Camera: Head-mounted Intel RealSense D455
 - Serial number: `260722304986`
-- Stream profile: `1280x720@30`
+- Stream profile: `640x480@15`
 - RGB: `/head/camera/color/image_raw`
 - Aligned depth: `/head/camera/aligned_depth_to_color/image_raw`
 - Intrinsics: `/head/camera/color/camera_info`
-- Calibration snapshot: `../calibration/head_d455_hd/`
+- Calibration snapshot: `../calibration/head_d455/`
 
 Combined recognition uses face detector input size `1280`, matching standalone enrollment and recognition; body pose model input remains `640`.
 
 At startup, the node checks the serial number and RGB/depth profiles through the camera parameter service and compares live
-`CameraInfo` with factory intrinsics for the HD stream. Any device, resolution, frame rate, or intrinsics
+`CameraInfo` with factory intrinsics for the configured stream. Any device, resolution, frame rate, or intrinsics
 mismatch prevents startup.
 
 `camera.down_axis` was measured on 2026-10-16 by collecting 5 seconds of D455 IMU data with the robot stationary
@@ -128,7 +126,7 @@ and `+Z` forward. `left_base_xyz_m` comes from the previous day's candidate hand
 validation, `left_base_transform_validated` is always `false`; these coordinates must not be used directly for robot-arm
 grasping or safety-related actions.
 
-Names come from this project's `data/faces.npz`. A name is bound to a ByteTrack ID only when the face is clearly visible and passes the threshold twice consecutively;
+Names come from this project's `date/faces.npz`. A name is bound to a ByteTrack ID only when the face is clearly visible and passes the threshold twice consecutively;
 otherwise, the output is `Unknown`. To enroll or update a person, continue using:
 
 ```bash
@@ -165,11 +163,46 @@ must be validated against the semantics above. Identity, 3D geometry, and postur
 
 ## Models
 
-- `models/yolov8n-pose.pt`: Pose detection model used by local CUDA PyTorch/Ultralytics
+- `models/yolov8n-pose.pt`: Portable source model and PyTorch fallback
+- `models/yolov8n-pose-local-fp16.engine`: Optional FP16 engine built for the local GPU and TensorRT version
 - `models/resnet18_polar5.pth`: Current classifier, from POLAR training run
   `resnet18_polar5_20261108_01/best_model.pth`, selected at epoch 25 using the validation set.
 - `models/pose_tcn_ntu_fukinect.pth`: Retained upstream TCN weights for historical regression tests; not loaded by the default node
 - `models/yolov8n-pose.engine`: Retained upstream Jetson TensorRT file, unused on this machine
+
+
+### Local TensorRT engine
+
+Install the optional engine dependencies into the existing detection environment and build on the deployment GPU:
+
+```bash
+cd /home/rpp/Robocup/PersonRecognition-v2
+/home/rpp/miniconda3/envs/foundationpose/bin/python -m pip install -r posture_recognition/requirements-tensorrt.txt
+/home/rpp/miniconda3/envs/foundationpose/bin/python posture_recognition/scripts/export_yolo_engine.py
+```
+
+The node prefers `model.engine_path` when that file and TensorRT are present on a GPU run;
+otherwise it uses `model.weights_path` (PyTorch). Remove `engine_path` to force PyTorch.
+The local engine and its `.engine.json` build metadata are ignored by Git. Rebuild when the GPU
+or TensorRT version changes; the existing Jetson engine is not used or overwritten.
+
+Compare tracking latency and keypoint agreement using the same test image:
+
+```bash
+/home/rpp/miniconda3/envs/foundationpose/bin/python posture_recognition/scripts/benchmark_yolo_engine.py \
+  --image /path/to/test-image.jpg --output /tmp/yolo-engine-benchmark.json
+```
+
+This benchmark includes preprocessing, YOLO, postprocessing and ByteTrack with CUDA synchronization.
+It excludes capture, ROS, face recognition, posture classification and drawing. The matched-square
+comparison measures keypoint agreement on that image, not dataset accuracy. The normal PyTorch
+path can use a rectangular input, whereas the local engine uses a fixed 640x640 input.
+
+Local validation on 2026-12-11 (RTX 4090 Laptop, TensorRT 10.13.3.9): on the Ultralytics bus
+sample resized to 1280x720, tracking median latency was 4.90 ms for the normal PyTorch path
+and 3.02 ms for FP16 TensorRT. With matched 640x640 inputs both detected three people;
+mean box IoU was 0.9978 and median visible-keypoint difference was 0.12 pixels.
+This is a single-image consistency check. Numerical reports are in `reports/`.
 
 Verify models:
 

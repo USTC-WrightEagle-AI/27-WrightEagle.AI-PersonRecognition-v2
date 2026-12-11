@@ -10,6 +10,7 @@ import time
 import yaml
 import os
 import hashlib
+import importlib.util
 from cv_bridge import CvBridge, CvBridgeError
 import rclpy
 from rclpy.node import Node
@@ -31,6 +32,9 @@ from person_identity import FaceRecognitionClient, NameBinder, transform_point
 from rgb_classifier import CN_LABELS, ResNetPoseClassifier
 
 
+DEFAULT_FOCAL_RTOL = 0.005
+
+
 def resolve_path(value, config_path):
     """Resolve relative configuration paths against the configuration file directory."""
     value = os.path.expanduser(str(value))
@@ -43,14 +47,28 @@ class PoseClassifier3DNode(Node):
     task_session = False
 
     @staticmethod
+    def _select_model_path(cfg_model, config_path):
+        """Prefer the locally built engine; retain PyTorch for other machines."""
+        engine = cfg_model.get("engine_path")
+        if engine and str(cfg_model.get("device", 0)).lower() != "cpu":
+            engine = resolve_path(engine, config_path)
+            if os.path.isfile(engine) and importlib.util.find_spec("tensorrt") is not None:
+                return engine
+        return resolve_path(cfg_model.get("weights_path", "../models/yolov8n-pose.pt"),
+                            config_path)
+
+    @staticmethod
     def _json_default(value):
         if isinstance(value, np.generic):
             return value.item()
         raise TypeError(f"{type(value).__name__} does not support JSON serialization")
 
     def __init__(self, config_path=None, debug=False, publish_image=True,
-                 frame_skip=0, task_session=False):
+                 frame_skip=0, focal_rtol=DEFAULT_FOCAL_RTOL, task_session=False):
+        if not 0 <= focal_rtol < 1:
+            raise ValueError("Head focal length relative tolerance is invalid")
         super().__init__("pose_classifier_3d_node")
+        self.focal_rtol = focal_rtol
         config_path = config_path or os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             "config", "pose_3d_config.yaml")
@@ -69,9 +87,7 @@ class PoseClassifier3DNode(Node):
         cfg_face = self.config.get("face_recognition", {})
         cfg_localization = self.config.get("localization", {})
 
-        self.model_path = resolve_path(
-            cfg_model.get("weights_path", "../models/yolov8n-pose.pt"),
-            config_path)
+        self.model_path = self._select_model_path(cfg_model, config_path)
         self.rgb_topic = cfg_cam.get(
             "rgb_topic", "/head/camera/color/image_raw")
         self.depth_topic = cfg_cam.get(
@@ -141,7 +157,7 @@ class PoseClassifier3DNode(Node):
         if not os.path.isfile(self.model_path):
             raise FileNotFoundError(f"Model file not found: {self.model_path}")
         self.get_logger().info(f"Loading model: {self.model_path}")
-        self.model = YOLO(self.model_path)
+        self.model = YOLO(self.model_path, task="pose")
         cls_config = self.config.get("classifier", {})
         classifier_weights = resolve_path(
             cls_config.get("weights_path", "../models/resnet18_polar5.pth"),
@@ -173,6 +189,7 @@ class PoseClassifier3DNode(Node):
         self.task_session = task_session
         self.identity_session = None
         self.enrollment = None
+        self.enrollment_receipt = None
         self.face_evidence = {}
         self.active_tracks = set()
         if task_session or cfg_face.get("enabled", True):
@@ -201,8 +218,8 @@ class PoseClassifier3DNode(Node):
         if self.publish_image:
             if not os.path.isfile(self.font_path):
                 raise FileNotFoundError(f"Font not found: {self.font_path}")
-            self.label_font = ImageFont.truetype(self.font_path, 22)
-            self.stats_font = ImageFont.truetype(self.font_path, 24)
+            self.label_font = ImageFont.truetype(self.font_path, 14)
+            self.stats_font = ImageFont.truetype(self.font_path, 13)
 
         # ---- Publishers ----
         self.results_pub = self.create_publisher(
@@ -299,7 +316,7 @@ class PoseClassifier3DNode(Node):
         values = np.asarray([msg.k[0], msg.k[4], msg.k[2], msg.k[5]])
         expected = np.asarray(
             [matrix[0, 0], matrix[1, 1], matrix[0, 2], matrix[1, 2]])
-        focal_ok = np.allclose(values[:2], expected[:2], rtol=0.005, atol=1e-5)
+        focal_ok = np.allclose(values[:2], expected[:2], rtol=self.focal_rtol, atol=1e-5)
         principal_ok = np.allclose(
             values[2:], expected[2:], rtol=0.0, atol=1e-4)
         distortion_ok = np.allclose(
@@ -341,6 +358,13 @@ class PoseClassifier3DNode(Node):
             "id": request_id, "session": self.identity_session, "ok": ok, **details,
         })))
 
+    def _set_identity_session(self, session):
+        self.identity_session = session
+        self.enrollment = None
+        self.enrollment_receipt = None
+        self.face_evidence.clear()
+        self.name_binder.states.clear()
+
     def _enrollment_request(self, message):
         try:
             request = json.loads(message.data)
@@ -351,27 +375,41 @@ class PoseClassifier3DNode(Node):
             return
         if request.get("op") == "start":
             if session != self.identity_session:
-                self.identity_session = session
-                self.enrollment = None
-                self.face_evidence.clear()
-                self.name_binder.states.clear()
-            self._enrollment_result(request_id, True)
+                self._set_identity_session(session)
+            self._enrollment_result(request_id, True, label_enrollment=True)
             return
-        if session != self.identity_session or request.get("op") != "enroll":
+        if session != self.identity_session:
+            return
+        if request.get("op") == "end":
+            self._enrollment_result(request_id, True)
+            self._set_identity_session(None)
+            return
+        if request.get("op") != "enroll":
             return
         track_id, label = request.get("track_id"), request.get("label")
-        if (self.enrollment is not None or type(track_id) is not int or track_id not in self.active_tracks
-                or not isinstance(label, str) or not label.strip() or not label.isidentifier()):
+        if (self.enrollment is not None
+                or (track_id is not None and (type(track_id) is not int or track_id not in self.active_tracks))
+                or not isinstance(label, str) or not label.isidentifier()):
             self._enrollment_result(request_id, False, reason="TARGET_UNAVAILABLE_OR_BUSY")
             return
         self.enrollment = {"id": request_id, "track_id": track_id, "label": label,
                            "deadline": time.monotonic() + 20.}
 
-    def _task_face_response(self, response, active_tracks, capture_stamp):
+    def _update_identities(self, response, active_tracks, capture_stamp):
+        if not self.task_session or self.identity_session is None:
+            if response and response.get("session") is None and "database_revision" in response:
+                revision = response["database_revision"]
+                if revision != getattr(self, "face_database_revision", None):
+                    self.name_binder.states.clear()
+                    self.face_database_revision = revision
+            matches = response["matches"] if response and response.get("session") is None else []
+            self.name_binder.update(active_tracks, matches)
+            return
+
         self.active_tracks = set(active_tracks)
         self.face_evidence = {track: value for track, value in self.face_evidence.items()
                               if track in self.active_tracks and 0 <= capture_stamp - value[1] <= .8}
-        observations = []
+        observations, result = [], None
         if response is not None and response.get("session") == self.identity_session:
             face_stamp = response.get("capture_stamp")
             if face_stamp is not None and 0 <= capture_stamp - face_stamp <= .8:
@@ -380,14 +418,30 @@ class PoseClassifier3DNode(Node):
                     if row["known"]:
                         self.face_evidence[row["track_id"]] = row["name"], face_stamp
                 result = response.get("enrollment")
-                if self.enrollment is not None and result is not None and result["id"] == self.enrollment["id"]:
-                    details = {key: result[key] for key in ("samples", "reason") if key in result}
-                    self._enrollment_result(result["id"], result["ok"], **details)
-                    self.enrollment = None
-        if self.enrollment is not None and time.monotonic() >= self.enrollment["deadline"]:
-            self._enrollment_result(self.enrollment["id"], False, reason="TARGET_LOST_OR_INSUFFICIENT_SAMPLES")
+        self.name_binder.update(active_tracks, observations)
+
+        request = self.enrollment
+        if request is None:
+            return
+        if result is not None and result["id"] == request["id"]:
+            if not result["ok"]:
+                self._enrollment_result(request["id"], False, reason=result["reason"])
+                self.enrollment = None
+                return
+            target_track = request["track_id"]
+            matches = [row for row in observations if row["known"] and row["name"] == request["label"]
+                       and (target_track is None or row["track_id"] == target_track)]
+            if len(matches) == 1:
+                match = matches[0]
+                self.name_binder.confirm_enrollment(match)
+                self.enrollment_receipt = {"id": request["id"], "samples": result["samples"],
+                                           "track_id": match["track_id"], "label": request["label"]}
+                self._enrollment_result(request["id"], True, samples=result["samples"])
+                self.enrollment = None
+                return
+        if time.monotonic() >= request["deadline"]:
+            self._enrollment_result(request["id"], False, reason="TARGET_LOST_OR_INSUFFICIENT_SAMPLES")
             self.enrollment = None
-        return observations
 
     def _detect_and_classify(self, frame, depth_image, debug=False, capture_stamp=None):
         """ByteTrack + pose + 3D localization + asynchronous identity."""
@@ -401,10 +455,7 @@ class PoseClassifier3DNode(Node):
             self.classifier.classify_batch(
                 [], frame=frame, down_axis=self.down_axis, debug=debug)
             face_response = self.face_client.poll() if self.face_client else None
-            observations = face_response.get("matches", []) if face_response else []
-            if self.task_session:
-                observations = self._task_face_response(face_response, [], capture_stamp)
-            self.name_binder.update([], observations)
+            self._update_identities(face_response, [], capture_stamp)
             return results
 
         kp_list = outputs[0].keypoints
@@ -441,15 +492,9 @@ class PoseClassifier3DNode(Node):
             detections, frame=frame, down_axis=self.down_axis, debug=debug)
 
         face_response = self.face_client.poll() if self.face_client else None
-        observations = face_response.get("matches", []) if face_response else []
-        active_track_ids = [item["track_id"] for item in detections]
-        if self.task_session:
-            observations = self._task_face_response(face_response, active_track_ids, capture_stamp)
-        self.name_binder.update(active_track_ids, observations)
-        if (self.face_client is not None and
-                (not self.task_session or self.identity_session is not None) and
-                self.frame_sequence % self.face_interval == 0):
-            if self.task_session:
+        self._update_identities(face_response, [item["track_id"] for item in detections], capture_stamp)
+        if self.face_client is not None and self.frame_sequence % self.face_interval == 0:
+            if self.task_session and self.identity_session is not None:
                 request = {"session": self.identity_session, "capture_stamp": capture_stamp,
                            "enrollment": self.enrollment}
                 self.face_client.submit(self.frame_sequence, frame, detections, request)
@@ -482,6 +527,9 @@ class PoseClassifier3DNode(Node):
                 evidence = self.face_evidence.get(track_id)
                 if evidence is not None and identity["known"] and evidence[0] == identity["name"]:
                     entry["identity_observed_at"] = evidence[1]
+                receipt = self.enrollment_receipt
+                if receipt is not None and receipt["track_id"] == track_id and receipt["label"] == identity["name"]:
+                    entry["enrollment"] = {"id": receipt["id"], "samples": receipt["samples"]}
             if prediction.get("features"):
                 entry["features"] = prediction["features"]
             distance_m = detection.get("distance_m", float("inf"))
@@ -501,6 +549,33 @@ class PoseClassifier3DNode(Node):
             results.append(entry)
 
         return results
+
+    @staticmethod
+    def _place_label(box, size, frame_size, occupied):
+        """Place a compact label near its person, avoiding existing labels."""
+        width, height = frame_size
+        label_w, label_h = size
+        x1, y1, x2, y2 = map(int, box)
+        gap, margin = 4, 4
+        candidates = [(x1, y1-label_h-gap), (x2-label_w, y1-label_h-gap),
+                      (x1, y2+gap), (x2+gap, y1), (x1-label_w-gap, y1),
+                      (x1, y1+gap), (x2-label_w, y2-label_h-gap)]
+
+        def score(position):
+            x = max(margin, min(position[0], width-label_w-margin))
+            y = max(margin, min(position[1], height-label_h-margin))
+            overlap = sum(max(0, min(x+label_w, r)-max(x, l)) *
+                          max(0, min(y+label_h, b)-max(y, t)) for l,t,r,b in occupied)
+            distance = (x-x1)**2 + (y+label_h-y1)**2
+            return overlap, distance, x, y
+
+        best = min(map(score, candidates))
+        if best[0]:
+            # Crowded people may need a free slot farther from their boxes.
+            for y in range(margin, max(margin+1, height-label_h-margin+1), label_h+gap):
+                for x in range(margin, max(margin+1, width-label_w-margin+1), max(1,label_w//2)):
+                    best = min(best, score((x,y)))
+        return best[2], best[3]
 
     def _draw(self, frame, results):
         """Draw visualization results."""
@@ -545,9 +620,9 @@ class PoseClassifier3DNode(Node):
             if "camera_xyz_m" in person:
                 x_value, y_value, z_value = person["camera_xyz_m"]
                 position_text = (
-                    f"\ncam [{x_value:.2f}, {y_value:.2f}, {z_value:.2f}]m")
-            labels.append((bbox[0], bbox[1],
-                           f"ID {person['person_id']} {person['name']} "
+                    f"\nXYZ [{x_value:.2f}, {y_value:.2f}, {z_value:.2f}]m")
+            labels.append((bbox,
+                           f"#{person['person_id']} {person['name']}\n"
                            f"{person['pose_cn']} {conf:.0%}{distance_text}"
                            f"{position_text}",
                            color))
@@ -560,26 +635,40 @@ class PoseClassifier3DNode(Node):
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         pil_image = PILImage.fromarray(rgb)
         draw = ImageDraw.Draw(pil_image)
-        for x, y, label, color in labels:
+        height, width = frame.shape[:2]
+        occupied = [(0, 0, width, 24), (0, height-24, width, height)]
+        # Keep text away from the upper body/head regions of every person.
+        occupied.extend((p['bbox'][0], p['bbox'][1], p['bbox'][2],
+                         p['bbox'][1]+int((p['bbox'][3]-p['bbox'][1])*.22)) for p in results)
+        for bbox, label, color in labels:
+            lines = []
+            for line in label.splitlines():
+                if draw.textlength(line, font=self.label_font) > min(220, width-16):
+                    while line and draw.textlength(line+'…', font=self.label_font) > min(220, width-16):
+                        line = line[:-1]
+                    line += '…'
+                lines.append(line)
+            label = '\n'.join(lines)
             text_box = draw.multiline_textbbox(
-                (0, 0), label, font=self.label_font, spacing=2)
+                (0, 0), label, font=self.label_font, spacing=1)
             text_w = text_box[2] - text_box[0]
             text_h = text_box[3] - text_box[1]
-            top = max(0, y - text_h - 8)
+            label_w, label_h = text_w+8, text_h+6
+            x, top = self._place_label(bbox, (label_w,label_h), (width,height), occupied)
             rgb_color = (color[2], color[1], color[0])
-            draw.rectangle((x, top, x + text_w + 8, top + text_h + 8),
-                           fill=rgb_color)
+            anchor_x = max(bbox[0], min(x+label_w//2, bbox[2]))
+            anchor_y = max(bbox[1], min(top+label_h//2, bbox[3]))
+            draw.line((x+label_w//2, top+label_h//2, anchor_x, anchor_y), fill=rgb_color, width=1)
+            draw.rectangle((x, top, x+label_w, top+label_h),
+                           fill=(20,20,24), outline=rgb_color, width=1)
             draw.multiline_text(
-                (x + 4, top + 2), label, font=self.label_font,
-                fill=(255, 255, 255), spacing=2)
+                (x+4-text_box[0], top+3-text_box[1]), label, font=self.label_font,
+                fill=(255,255,255), spacing=1)
+            occupied.append((x, top, x+label_w, top+label_h))
 
-        y = 8
-        for cn, n in counts.items():
-            text = f"{cn}: {n} people"
-            draw.text((10, y), text, font=self.stats_font,
-                      fill=(255, 255, 0), stroke_width=1,
-                      stroke_fill=(0, 0, 0))
-            y += 32
+        text = ' | '.join(f'{cn}: {n}' for cn,n in counts.items())
+        draw.text((8, 4), text, font=self.stats_font,
+                  fill=(255,255,0), stroke_width=1, stroke_fill=(0,0,0))
         return cv2.cvtColor(np.asarray(pil_image), cv2.COLOR_RGB2BGR)
 
     def callback(self, rgb_msg, depth_msg):
@@ -706,8 +795,8 @@ class PoseClassifier3DNode(Node):
                         vis,
                         f"Realtime FPS: {self.realtime_fps:.1f} | "
                         f"Process FPS: {process_fps:.1f}",
-                        (10, frame.shape[0] - 10),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 0), 2,
+                        (8, frame.shape[0] - 7),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 0), 1,
                         cv2.LINE_AA)
             try:
                 vis_msg = self.bridge.cv2_to_imgmsg(vis, "bgr8")
@@ -757,6 +846,8 @@ if __name__ == "__main__":
     parser.add_argument("--no-image", action="store_true")
     parser.add_argument("--task-session", action="store_true", help="Enable task-scoped enrollment in the face worker.")
     parser.add_argument("--frame-skip", type=int, default=0)
+    parser.add_argument("--focal-rtol", type=float, default=DEFAULT_FOCAL_RTOL,
+                        help="Relative tolerance for calibrated head-camera fx/fy")
     args = parser.parse_args()
     rclpy.init(args=None)
     node = None
@@ -765,7 +856,7 @@ if __name__ == "__main__":
             config_path=args.config_path,
             debug=args.debug,
             publish_image=not args.no_image,
-            frame_skip=args.frame_skip, task_session=args.task_session)
+            frame_skip=args.frame_skip, focal_rtol=args.focal_rtol, task_session=args.task_session)
         node.run()
     except KeyboardInterrupt:
         pass

@@ -81,6 +81,17 @@ class NameBinder:
         for track_id in stale:
             del self.states[track_id]
 
+    def confirm_enrollment(self, observation):
+        state = self.states[observation["track_id"]]
+        name, score = observation["name"], observation["score"]
+        for other in self.states.values():
+            if other is not state and other["name"] == name:
+                other["history"].clear()
+                other.update(name="Unknown", known=False, score=0.0)
+        state["history"].clear()
+        state["history"].append((name, score))
+        state.update(name=name, known=True, score=score)
+
     def identity(self, track_id):
         state = self.states.get(int(track_id))
         if state is None:
@@ -137,7 +148,9 @@ class FaceRecognitionClient:
                     return
                 sequence, frame, track_ids, boxes, keypoints, identity_request = packet
                 data = io.BytesIO()
-                np.savez_compressed(
+                # Local IPC favors bulk transfer over CPU-heavy ZIP compression.
+                # np.load in the worker accepts the same fields without changes.
+                np.savez(
                     data, sequence=np.asarray(sequence, dtype=np.int64),
                     frame=frame, track_ids=np.asarray(track_ids, dtype=np.int64),
                     boxes=np.asarray(boxes, dtype=np.int32),

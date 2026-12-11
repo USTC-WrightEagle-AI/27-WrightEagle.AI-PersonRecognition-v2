@@ -12,12 +12,8 @@ import cv2
 
 from face_robot.camera import draw_face
 from face_robot.head_camera import add_camera_arguments, open_camera
-from face_robot.database import FaceDatabase, MatchResult
+from face_robot.database import DEFAULT_DATABASE, FaceDatabase, MatchResult
 from face_robot.engine import DetectedFace, FaceEngine
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_DATABASE = PROJECT_ROOT / "data" / "faces.npz"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -101,6 +97,10 @@ def recognize(args: argparse.Namespace) -> None:
         with camera_input as camera:
             while True:
                 frame = camera.read()
+                if database.reload_if_changed():
+                    history.clear()
+                    last_emitted = None
+                    print(f"Reloaded face database: {len(database.names)} people", file=sys.stderr)
                 faces = engine.detect(frame, max_faces=args.max_faces)
                 matches: list[tuple[DetectedFace, MatchResult]] = []
 

@@ -1,0 +1,62 @@
+{
+  "requests": 62,
+  "scope": "Asynchronous worker; embedding time is total for all detected faces in one request",
+  "stages": {
+    "read_payload_ms": {
+      "count": 62,
+      "mean_ms": 0.8718177258625445,
+      "median_ms": 0.7833364998077741,
+      "p95_ms": 1.4619369502270274,
+      "max_ms": 1.941890000125568
+    },
+    "npz_unpack_ms": {
+      "count": 62,
+      "mean_ms": 13.239799080639063,
+      "median_ms": 12.795818999620678,
+      "p95_ms": 15.133675799097546,
+      "max_ms": 15.55446299880714
+    },
+    "face_detector_ms": {
+      "count": 62,
+      "mean_ms": 24.843418322645096,
+      "median_ms": 24.67835549987285,
+      "p95_ms": 27.98217974982435,
+      "max_ms": 30.498026999339345
+    },
+    "face_embedding_ms": {
+      "count": 62,
+      "mean_ms": 3.5231645484277725,
+      "median_ms": 3.4503540000514477,
+      "p95_ms": 4.113577450516459,
+      "max_ms": 4.588298999806284
+    },
+    "face_engine_total_ms": {
+      "count": 62,
+      "mean_ms": 28.457767258054623,
+      "median_ms": 28.20371600000726,
+      "p95_ms": 31.41999664976538,
+      "max_ms": 33.74041500046587
+    },
+    "face_inference_association_ms": {
+      "count": 62,
+      "mean_ms": 28.73635214526134,
+      "median_ms": 28.48926000024221,
+      "p95_ms": 31.724842900484873,
+      "max_ms": 34.01951600062603
+    },
+    "emit_ms": {
+      "count": 62,
+      "mean_ms": 0.04679793540074775,
+      "median_ms": 0.04519000003710971,
+      "p95_ms": 0.05892140056857896,
+      "max_ms": 0.07391399958578404
+    },
+    "processing_total_ms": {
+      "count": 62,
+      "mean_ms": 42.278321854800815,
+      "median_ms": 42.07201250028447,
+      "p95_ms": 46.42185619977681,
+      "max_ms": 47.88386300060665
+    }
+  }
+}

@@ -82,7 +82,7 @@ sdk_stream_on() {  # check the most recent streaming marker in the log
 sdk_send() {  # sdk_send on|off
     source_ros
     if ! timeout 5 /opt/ros/humble/bin/ros2 topic pub --once -w 1 \
-            /head/camera_sdk/control std_msgs/String "{data: $1}" >/dev/null 2>&1; then
+            /head/camera_sdk/control std_msgs/String "{data: '$1'}" >/dev/null 2>&1; then
         return 1
     fi
 }

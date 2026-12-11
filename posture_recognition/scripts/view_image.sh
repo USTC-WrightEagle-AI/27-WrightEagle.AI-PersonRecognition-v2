@@ -18,4 +18,4 @@ fi
 # shellcheck disable=SC1090
 source "${ROS_SETUP}"
 exec /usr/bin/python3 "${RQT_IMAGE_VIEW}" \
-    /pose_classifier_3d/image "$@"
+    "${POSE_IMAGE_TOPIC:-/pose_classifier_3d/image}" "$@"

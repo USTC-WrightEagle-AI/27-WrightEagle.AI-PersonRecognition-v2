@@ -1,0 +1,374 @@
+{
+  "date": "2026-12-11",
+  "duration_seconds": 30,
+  "camera_profile": "1280x720@15",
+  "gpu": "NVIDIA GeForce RTX 4090 Laptop GPU",
+  "backend": "TensorRT FP16",
+  "scene": {
+    "people_mean": 1.0,
+    "people_max": 1
+  },
+  "notes": [
+    "All components were measured within the same 30-second window after warmup.",
+    "Times are wall-clock milliseconds; CUDA operations were synchronized for stage timing.",
+    "Nested totals overlap child stages; do not add inclusive rows.",
+    "Face work runs asynchronously about once per five processed frames.",
+    "Frame waiting in the camera is pacing at the configured 15 FPS, not computation.",
+    "Image timestamps are assigned after depth alignment; end-to-end age excludes sensor exposure and preceding capture/alignment.",
+    "External reliable image subscriber enabled; no GUI rendering time measured.",
+    "Publication counts and callback counts localize missing paired callbacks, but do not distinguish transport loss, subscription scheduling and RGB-D synchronizer drops."
+  ],
+  "stages": {
+    "camera": {
+      "frames": 449,
+      "fps": 14.989435115058464,
+      "missing_color_frame_numbers": 0,
+      "stages": {
+        "ros_spin_ms": {
+          "count": 449,
+          "mean_ms": 0.3088929398454598,
+          "median_ms": 0.3058060001421836,
+          "p95_ms": 0.4449062002095161,
+          "max_ms": 0.7627479999428033
+        },
+        "wait_frame_ms": {
+          "count": 449,
+          "mean_ms": 59.936545158131466,
+          "median_ms": 59.2997200001264,
+          "p95_ms": 63.87707140020211,
+          "max_ms": 66.56264100001863
+        },
+        "align_ms": {
+          "count": 449,
+          "mean_ms": 1.6352941536727734,
+          "median_ms": 1.7748159998518531,
+          "p95_ms": 2.061732999572996,
+          "max_ms": 3.374742999767477
+        },
+        "rgb_publish_ms": {
+          "count": 449,
+          "mean_ms": 1.6273798930994552,
+          "median_ms": 1.7562450002515106,
+          "p95_ms": 2.5030262004293036,
+          "max_ms": 2.902733999690099
+        },
+        "depth_publish_ms": {
+          "count": 449,
+          "mean_ms": 1.0693705278203387,
+          "median_ms": 1.021042000502348,
+          "p95_ms": 1.6676705999998376,
+          "max_ms": 2.6481980003154604
+        },
+        "info_publish_ms": {
+          "count": 449,
+          "mean_ms": 0.0697819242874025,
+          "median_ms": 0.06973499966989039,
+          "p95_ms": 0.10671159961930235,
+          "max_ms": 0.175711999872874
+        },
+        "loop_ms": {
+          "count": 449,
+          "mean_ms": 66.51969384630848,
+          "median_ms": 66.76138900002115,
+          "p95_ms": 71.25571660035348,
+          "max_ms": 72.78611899982934
+        },
+        "message_prepare_ms": {
+          "count": 449,
+          "mean_ms": 1.8715195790613677,
+          "median_ms": 2.16542400085018,
+          "p95_ms": 2.6129936000870657,
+          "max_ms": 3.105913000581495
+        }
+      }
+    },
+    "detector": {
+      "window_seconds": 30,
+      "frames": 315,
+      "fps": 10.55595174218252,
+      "people_mean": 1.0,
+      "people_max": 1,
+      "loaded_model": "/home/rpp/Robocup/PersonRecognition-v2/posture_recognition/models/yolov8n-pose-local-fp16.engine",
+      "scope": "Same 30-second window as camera and asynchronous face worker; external video subscriber enabled; nested stages are inclusive",
+      "stages": {
+        "async_face_submit_to_poll_ms": {
+          "count": 63,
+          "mean_ms": 203.82234161896787,
+          "median_ms": 197.7854759998081,
+          "p95_ms": 325.37086750007796,
+          "max_ms": 336.9248829994831
+        },
+        "async_face_after_compress_to_poll_ms": {
+          "count": 63,
+          "mean_ms": 120.27133358731676,
+          "median_ms": 114.44552700049826,
+          "p95_ms": 240.13086350050793,
+          "max_ms": 256.9010449997222
+        },
+        "rgb_convert_ms": {
+          "count": 315,
+          "mean_ms": 0.7362790824984022,
+          "median_ms": 0.7267279997904552,
+          "p95_ms": 1.043476600170834,
+          "max_ms": 2.069725000183098
+        },
+        "depth_convert_ms": {
+          "count": 315,
+          "mean_ms": 0.5357161714080518,
+          "median_ms": 0.500274999467365,
+          "p95_ms": 0.7972218998475,
+          "max_ms": 1.3814280000588042
+        },
+        "yolo_preprocess_ms": {
+          "count": 315,
+          "mean_ms": 2.3222634920770475,
+          "median_ms": 2.2298759995464934,
+          "p95_ms": 3.413151200129505,
+          "max_ms": 4.063646000759036
+        },
+        "yolo_inference_ms": {
+          "count": 315,
+          "mean_ms": 1.26716392064231,
+          "median_ms": 1.1430300000938587,
+          "p95_ms": 1.9077626999205677,
+          "max_ms": 3.0373279996638303
+        },
+        "yolo_postprocess_ms": {
+          "count": 315,
+          "mean_ms": 1.579052790481318,
+          "median_ms": 1.3304320000315784,
+          "p95_ms": 2.7261927005383786,
+          "max_ms": 11.535653000464663
+        },
+        "bytetrack_ms": {
+          "count": 315,
+          "mean_ms": 0.7119259682469188,
+          "median_ms": 0.6512069994641934,
+          "p95_ms": 1.2425533999703475,
+          "max_ms": 1.5131299996937742
+        },
+        "yolo_track_total_ms": {
+          "count": 315,
+          "mean_ms": 6.7557726571283725,
+          "median_ms": 6.545311999616388,
+          "p95_ms": 10.294568299923412,
+          "max_ms": 16.303037000398035
+        },
+        "depth_backproject_ms": {
+          "count": 315,
+          "mean_ms": 0.6321779238229889,
+          "median_ms": 0.5581800005529658,
+          "p95_ms": 1.1200506996829067,
+          "max_ms": 1.365277999866521
+        },
+        "posture_classify_ms": {
+          "count": 315,
+          "mean_ms": 3.540846647589956,
+          "median_ms": 3.209422000509221,
+          "p95_ms": 5.191106900201703,
+          "max_ms": 10.906106999755139
+        },
+        "face_poll_ms": {
+          "count": 315,
+          "mean_ms": 0.0030083872930152297,
+          "median_ms": 0.0026819998311111704,
+          "p95_ms": 0.004922700190945763,
+          "max_ms": 0.013588999536295887
+        },
+        "identity_update_ms": {
+          "count": 315,
+          "mean_ms": 0.01128101585703599,
+          "median_ms": 0.010423999810882378,
+          "p95_ms": 0.017542200203024553,
+          "max_ms": 0.029757999982393812
+        },
+        "detect_and_classify_ms": {
+          "count": 315,
+          "mean_ms": 11.568569476199512,
+          "median_ms": 10.958071000459313,
+          "p95_ms": 18.31985310045639,
+          "max_ms": 23.155263000262494
+        },
+        "results_publish_ms": {
+          "count": 315,
+          "mean_ms": 0.07743433651494487,
+          "median_ms": 0.07357100002991501,
+          "p95_ms": 0.1077620000614843,
+          "max_ms": 0.174376999893866
+        },
+        "identity_publish_ms": {
+          "count": 315,
+          "mean_ms": 0.01330573969527096,
+          "median_ms": 0.01203600004373584,
+          "p95_ms": 0.021850800112588335,
+          "max_ms": 0.04592500044964254
+        },
+        "draw_ms": {
+          "count": 315,
+          "mean_ms": 6.238815212678413,
+          "median_ms": 6.063371999516676,
+          "p95_ms": 7.423753400144052,
+          "max_ms": 10.623648000546382
+        },
+        "image_pack_ms": {
+          "count": 315,
+          "mean_ms": 0.39493328889269225,
+          "median_ms": 0.370202000340214,
+          "p95_ms": 0.5541643002288766,
+          "max_ms": 0.7721279998804675
+        },
+        "image_publish_ms": {
+          "count": 315,
+          "mean_ms": 0.8452027396728342,
+          "median_ms": 0.8157740003298386,
+          "p95_ms": 1.054881399340957,
+          "max_ms": 1.5641629997844575
+        },
+        "callback_total_ms": {
+          "count": 315,
+          "mean_ms": 21.172876276166733,
+          "median_ms": 20.518344000265643,
+          "p95_ms": 28.714852999746658,
+          "max_ms": 36.54648000065208
+        },
+        "input_delivery_sync_ms": {
+          "count": 315,
+          "mean_ms": 6.010834281927363,
+          "median_ms": 6.449874868530214,
+          "p95_ms": 9.488360190881343,
+          "max_ms": 13.826431711547848
+        },
+        "age_after_callback_ms": {
+          "count": 315,
+          "mean_ms": 27.183710558094095,
+          "median_ms": 27.629894052489725,
+          "p95_ms": 36.35828170846765,
+          "max_ms": 44.576132601237994
+        },
+        "async_face_queue_wait_ms": {
+          "count": 63,
+          "mean_ms": 0.678152857145751,
+          "median_ms": 0.6516570001622313,
+          "p95_ms": 0.9516580003037233,
+          "max_ms": 1.0776799999803188
+        },
+        "face_submit_copy_ms": {
+          "count": 63,
+          "mean_ms": 0.24855226989270054,
+          "median_ms": 0.2374319992668461,
+          "p95_ms": 0.3072348001296632,
+          "max_ms": 0.43050899967056466
+        },
+        "async_face_npz_compress_ms": {
+          "count": 63,
+          "mean_ms": 83.22550750791191,
+          "median_ms": 83.04267499988782,
+          "p95_ms": 87.1179736994236,
+          "max_ms": 91.12884600017424
+        }
+      }
+    },
+    "face": {
+      "requests": 62,
+      "scope": "Asynchronous worker; embedding time is total for all detected faces in one request",
+      "stages": {
+        "read_payload_ms": {
+          "count": 62,
+          "mean_ms": 0.8718177258625445,
+          "median_ms": 0.7833364998077741,
+          "p95_ms": 1.4619369502270274,
+          "max_ms": 1.941890000125568
+        },
+        "npz_unpack_ms": {
+          "count": 62,
+          "mean_ms": 13.239799080639063,
+          "median_ms": 12.795818999620678,
+          "p95_ms": 15.133675799097546,
+          "max_ms": 15.55446299880714
+        },
+        "face_detector_ms": {
+          "count": 62,
+          "mean_ms": 24.843418322645096,
+          "median_ms": 24.67835549987285,
+          "p95_ms": 27.98217974982435,
+          "max_ms": 30.498026999339345
+        },
+        "face_embedding_ms": {
+          "count": 62,
+          "mean_ms": 3.5231645484277725,
+          "median_ms": 3.4503540000514477,
+          "p95_ms": 4.113577450516459,
+          "max_ms": 4.588298999806284
+        },
+        "face_engine_total_ms": {
+          "count": 62,
+          "mean_ms": 28.457767258054623,
+          "median_ms": 28.20371600000726,
+          "p95_ms": 31.41999664976538,
+          "max_ms": 33.74041500046587
+        },
+        "face_inference_association_ms": {
+          "count": 62,
+          "mean_ms": 28.73635214526134,
+          "median_ms": 28.48926000024221,
+          "p95_ms": 31.724842900484873,
+          "max_ms": 34.01951600062603
+        },
+        "emit_ms": {
+          "count": 62,
+          "mean_ms": 0.04679793540074775,
+          "median_ms": 0.04519000003710971,
+          "p95_ms": 0.05892140056857896,
+          "max_ms": 0.07391399958578404
+        },
+        "processing_total_ms": {
+          "count": 62,
+          "mean_ms": 42.278321854800815,
+          "median_ms": 42.07201250028447,
+          "p95_ms": 46.42185619977681,
+          "max_ms": 47.88386300060665
+        }
+      }
+    },
+    "output": {
+      "stages": {
+        "video_age_ms": {
+          "count": 315,
+          "mean_ms": 31.728169937503072,
+          "median_ms": 31.68180454211422,
+          "p95_ms": 43.32300944458008,
+          "max_ms": 53.155393183105446
+        }
+      },
+      "results": {
+        "frames": 315,
+        "fps": 10.555817300548505,
+        "interval": {
+          "count": 314,
+          "mean_ms": 94.73449298407596,
+          "median_ms": 71.34995299975344,
+          "p95_ms": 205.5184936504702,
+          "max_ms": 327.240554999662
+        }
+      },
+      "video": {
+        "frames": 315,
+        "fps": 10.554874713380874,
+        "interval": {
+          "count": 314,
+          "mean_ms": 94.74295310509527,
+          "median_ms": 72.15671799940537,
+          "p95_ms": 205.81775749988077,
+          "max_ms": 327.11394600028143
+        }
+      }
+    }
+  },
+  "frame_flow": {
+    "camera_published_frames": 449,
+    "synchronized_detection_callbacks": 315,
+    "received_video_frames": 315,
+    "difference_camera_to_callbacks": 134,
+    "difference_callbacks_to_video": 0
+  }
+}

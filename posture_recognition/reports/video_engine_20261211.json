@@ -1,0 +1,14 @@
+{
+  "video": {
+    "frames": 136,
+    "fps": 11.394713286996328,
+    "max_gap_s": 0.3409662349995415
+  },
+  "results": {
+    "frames": 137,
+    "fps": 11.40319783289429,
+    "max_gap_s": 0.3320426030004455
+  },
+  "median_video_age_ms": 41.73607288714592,
+  "scope": "Running engine model with face recognition and image output; reliable subscriber, no GUI viewer"
+}

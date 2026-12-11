@@ -42,4 +42,6 @@ source "${SCRIPT_DIR}/ros_environment.sh"
 set -u
 cd "${ROOT_DIR}"
 exec /usr/bin/python3 "${SCRIPT_DIR}/camera_session.py" --mode enroll -- \
-    "${PYTHON}" "${ROOT_DIR}/remember_person.py" --replace "$@" -- "${NAME}"
+    "${PYTHON}" "${ROOT_DIR}/remember_person.py" --replace "$@" \
+    --calibration-dir "${ROOT_DIR}/calibration/head_d455" \
+    --width 640 --height 480 --fps 15 -- "${NAME}"

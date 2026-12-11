@@ -8,6 +8,7 @@ import io
 import json
 import struct
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -205,7 +206,7 @@ def recognize_tracks(engine, database, frame, track_ids, boxes, keypoints,
 
 
 class SessionEnrollment:
-    """Collect samples from the face associated with the selected pose track."""
+    """Collect consistent samples from one unregistered face or an explicit pose track."""
 
     def __init__(self):
         self.database = FaceDatabase(None)
@@ -225,22 +226,28 @@ class SessionEnrollment:
         if self.database.contains(label):
             self.result = {"id": request_id, "ok": False, "reason": "LABEL_ALREADY_REGISTERED"}
             return self.result
+        target_track = request.get("track_id")
+        candidates = []
         for track_id, face, _, _ in assignments:
-            if track_id != request["track_id"]:
+            if target_track is not None and track_id != target_track:
                 continue
             x1, y1, x2, y2 = face.bbox
             if min(x2 - x1, y2 - y1) < 65:
-                break
-            candidate = l2_normalize(face.embedding)
-            known = self.database.match(candidate, threshold)
-            if known.known or (self.samples and float(self.samples[0] @ candidate) < threshold):
-                self.result = {"id": request_id, "ok": False, "reason": "TARGET_IDENTITY_CONFLICT"}
-                return self.result
-            self.samples.append(candidate)
-            if len(self.samples) == 10:
-                self.database.upsert(label, np.mean(np.stack(self.samples), axis=0))
-                self.result = {"id": request_id, "ok": True, "samples": len(self.samples)}
-            break
+                continue
+            embedding = l2_normalize(face.embedding)
+            known = self.database.match(embedding, threshold).known
+            if not known or target_track is not None:
+                candidates.append((embedding, known))
+        if len(candidates) != 1:
+            return None
+        embedding, known = candidates[0]
+        if known or (self.samples and float(self.samples[0] @ embedding) < threshold):
+            self.result = {"id": request_id, "ok": False, "reason": "TARGET_IDENTITY_CONFLICT"}
+            return self.result
+        self.samples.append(embedding)
+        if len(self.samples) == 10:
+            self.database.upsert(label, np.mean(np.stack(self.samples), axis=0))
+            self.result = {"id": request_id, "ok": True, "samples": len(self.samples)}
         return self.result
 
 
@@ -264,6 +271,9 @@ def main():
     args = parser.parse_args()
 
     database = FaceDatabase(args.database)
+    print(f"[FACE] Loaded {len(database.names)} people from {database.path}",
+          file=sys.stderr, flush=True)
+    reload_error = None
     session = None
     enrollment = None
     with contextlib.redirect_stdout(sys.stderr):
@@ -290,6 +300,17 @@ def main():
         if session_id != session:
             session = session_id
             enrollment = SessionEnrollment() if session is not None else None
+        if session is None:
+            try:
+                if database.reload_if_changed():
+                    print(f"[FACE] Reloaded {len(database.names)} people from {database.path}",
+                          file=sys.stderr, flush=True)
+                reload_error = None
+            except (OSError, ValueError, EOFError, zipfile.BadZipFile) as error:
+                if str(error) != reload_error:
+                    print(f"[FACE] Database refresh failed; keeping the last valid data: {error}",
+                          file=sys.stderr, flush=True)
+                    reload_error = str(error)
         result = None
 
         def collect(assignments):
@@ -304,6 +325,7 @@ def main():
             on_assignments=collect if enrollment else None)
         emit({"sequence": sequence, "matches": matches, "session": session,
               "capture_stamp": request["capture_stamp"] if request else None,
+              "database_revision": database.revision if session is None else None,
               "enrollment": result})
 
 

@@ -1,0 +1,36 @@
+{
+  "observed_results": 819,
+  "phase_windows": {
+    "head_only_before": {
+      "name": "head_only_before",
+      "start": 8851.825664858,
+      "end": 8871.825664858
+    },
+    "both_wrists_on": {
+      "name": "both_wrists_on",
+      "start": 8879.775668759,
+      "end": 8909.775668759
+    },
+    "head_only_after": {
+      "name": "head_only_after",
+      "start": 8916.815480157,
+      "end": 8936.815480157
+    }
+  },
+  "transitions": {
+    "wrist_startup": {
+      "duration_s": 7.9500039009999455,
+      "observed_full_transition": true,
+      "max_result_gap_s": 0.41455325899914897,
+      "intervals_over_0_2s": 6,
+      "intervals_over_0_5s": 0
+    },
+    "wrist_shutdown": {
+      "duration_s": 7.039811397999074,
+      "observed_full_transition": true,
+      "max_result_gap_s": 0.2053975709986844,
+      "intervals_over_0_2s": 4,
+      "intervals_over_0_5s": 0
+    }
+  }
+}

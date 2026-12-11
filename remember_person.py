@@ -11,13 +11,12 @@ import numpy as np
 
 from face_robot.camera import draw_face
 from face_robot.head_camera import add_camera_arguments, open_camera
-from face_robot.database import FaceDatabase, l2_normalize
+from face_robot.database import DEFAULT_DATABASE, FaceDatabase, l2_normalize
 from face_robot.depth import measure_face_depths, select_nearest_face
 from face_robot.engine import FaceEngine
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_DATABASE = PROJECT_ROOT / "data" / "faces.npz"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,6 +25,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("name", help="Name to store in the local face database")
     add_camera_arguments(parser)
+    parser.set_defaults(
+        calibration_dir=PROJECT_ROOT / "calibration" / "head_d455",
+        width=640, height=480, fps=15)
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
     parser.add_argument("--samples", type=int, default=20)
     parser.add_argument("--sample-every", type=int, default=3, metavar="FRAMES")
@@ -62,6 +64,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(args: argparse.Namespace) -> None:
+    if args.camera == "head" and (args.width, args.height, args.fps) != (640, 480, 15):
+        raise ValueError("Head face enrollment requires 640x480 at 15 FPS")
     if args.samples < 1:
         raise ValueError("--samples must be at least 1")
     if args.sample_every < 1:

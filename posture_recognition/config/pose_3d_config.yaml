@@ -1,13 +1,13 @@
 # Head D455 + tracked 3D skeleton + POLAR ResNet18 RGB posture classification.
 
 camera:
-  # Factory intrinsics exported for the current 1280x720@30 head profile.
+  # Factory intrinsics for the 640x480@15 head profile.
   serial_no: "260722304986"
   namespace: "head/camera"
-  width: 1280
-  height: 720
-  fps: 30
-  calibration_dir: "../../calibration/head_d455_hd"
+  width: 640
+  height: 480
+  fps: 15
+  calibration_dir: "../../calibration/head_d455"
   rgb_topic: "/head/camera/color/image_raw"
   # This must remain aligned to the color image.
   depth_topic: "/head/camera/aligned_depth_to_color/image_raw"
@@ -29,8 +29,9 @@ camera:
     hole_search_radius: 5 # Neighborhood search radius for depth holes in pixels
 
 model:
-  # Portable PyTorch model; the upstream Jetson TensorRT engine is incompatible.
+  # Prefer a locally built FP16 engine when available; keep portable PT fallback.
   weights_path: "../models/yolov8n-pose.pt"
+  engine_path: "../models/yolov8n-pose-local-fp16.engine"
   input_size: 640
   conf_threshold: 0.35
   device: 0
@@ -47,7 +48,7 @@ face_recognition:
   enabled: true
   python: "/home/rpp/miniconda3/envs/robot-face/bin/python"
   worker: "../src/face_identity_worker.py"
-  database: "../../data/faces.npz"
+  database: "../../date/faces.npz"
   provider: "auto"
   threshold: 0.45
   det_size: 1280

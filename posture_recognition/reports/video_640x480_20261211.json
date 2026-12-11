@@ -1,0 +1,23 @@
+{
+  "duration_s": 15,
+  "camera_profile": "640x480@15",
+  "video_size": [
+    640,
+    480
+  ],
+  "backend": "local TensorRT FP16",
+  "face_packet": "uncompressed NPZ",
+  "video": {
+    "frames": 176,
+    "fps": 11.71,
+    "max_gap_s": 0.271
+  },
+  "results": {
+    "frames": 176,
+    "fps": 11.71,
+    "max_gap_s": 0.271
+  },
+  "median_video_age_ms": 25.81,
+  "mean_people": 1,
+  "max_people": 1
+}

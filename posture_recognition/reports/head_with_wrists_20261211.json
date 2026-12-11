@@ -1,0 +1,146 @@
+{
+  "head_profile": "640x480@15",
+  "wrist_profile": "640x480@15",
+  "head_backend": "SDK",
+  "wrist_backend": "robot bringup ROS driver",
+  "scope": "Same head detector and video observer across baseline, two wrists on, and recovery; wrists publish RGB, depth and aligned depth using bringup transport settings",
+  "phases": {
+    "head_only_before": {
+      "duration_s": 20,
+      "people_mean": 1,
+      "people_max": 1,
+      "video_age_median_ms": 25.608141999267517,
+      "video": {
+        "frames": 234,
+        "fps": 11.678232640667302,
+        "interval_p95_ms": 193.70684940040508,
+        "max_gap_s": 0.2766912229999434
+      },
+      "results": {
+        "frames": 234,
+        "fps": 11.678771745576578,
+        "interval_p95_ms": 196.701145399129,
+        "max_gap_s": 0.27615286500076763
+      }
+    },
+    "both_wrists_on": {
+      "duration_s": 30,
+      "people_mean": 1,
+      "people_max": 1,
+      "video_age_median_ms": 24.849975099670367,
+      "video": {
+        "frames": 324,
+        "fps": 10.775767180279367,
+        "interval_p95_ms": 198.10075080040406,
+        "max_gap_s": 0.2748169259994029
+      },
+      "results": {
+        "frames": 324,
+        "fps": 10.779398781923735,
+        "interval_p95_ms": 200.03335009987495,
+        "max_gap_s": 0.27121016399905784
+      }
+    },
+    "head_only_after": {
+      "duration_s": 20,
+      "people_mean": 1,
+      "people_max": 1,
+      "video_age_median_ms": 26.754670936340283,
+      "video": {
+        "frames": 232,
+        "fps": 11.581526570325437,
+        "interval_p95_ms": 145.13515450016712,
+        "max_gap_s": 0.2728788900003565
+      },
+      "results": {
+        "frames": 231,
+        "fps": 11.608389570693564,
+        "interval_p95_ms": 142.24992900008144,
+        "max_gap_s": 0.2713501409998571
+      }
+    }
+  },
+  "wrist_streams": {
+    "profiles": {
+      "left": [
+        "_260322272099",
+        "640,480,15",
+        "640,480,15"
+      ],
+      "right": [
+        "_260322273941",
+        "640,480,15",
+        "640,480,15"
+      ]
+    },
+    "shapes": {
+      "left_color": [
+        640,
+        480
+      ],
+      "right_color": [
+        640,
+        480
+      ],
+      "left_depth": [
+        640,
+        480
+      ],
+      "right_depth": [
+        640,
+        480
+      ]
+    },
+    "streams": {
+      "both_wrists_on/right_depth": {
+        "frames": 450,
+        "fps": 14.996584012462542,
+        "max_gap_s": 0.07563350800046464,
+        "timestamp_fps": 14.99901173779987
+      },
+      "both_wrists_on/right_color": {
+        "frames": 450,
+        "fps": 14.99636158408788,
+        "max_gap_s": 0.07747524200021871,
+        "timestamp_fps": 14.99901173779987
+      },
+      "both_wrists_on/left_depth": {
+        "frames": 450,
+        "fps": 14.99976393478406,
+        "max_gap_s": 0.0754627670012269,
+        "timestamp_fps": 14.998890129476399
+      },
+      "both_wrists_on/left_color": {
+        "frames": 450,
+        "fps": 14.999830877742156,
+        "max_gap_s": 0.07667625400063116,
+        "timestamp_fps": 14.998890129476399
+      }
+    }
+  },
+  "transitions": {
+    "wrist_startup": {
+      "duration_s": 7.9500039009999455,
+      "observed_full_transition": true,
+      "max_result_gap_s": 0.41455325899914897,
+      "intervals_over_0_2s": 6,
+      "intervals_over_0_5s": 0
+    },
+    "wrist_shutdown": {
+      "duration_s": 7.039811397999074,
+      "observed_full_transition": true,
+      "max_result_gap_s": 0.2053975709986844,
+      "intervals_over_0_2s": 4,
+      "intervals_over_0_5s": 0
+    }
+  },
+  "summary": {
+    "baseline_head_video_fps": 11.678232640667302,
+    "both_wrists_head_video_fps": 10.775767180279367,
+    "recovery_head_video_fps": 11.581526570325437,
+    "observed_drop_fps": 0.9024654603879352,
+    "observed_drop_percent": 7.727757171451311,
+    "wrist_test_processes_stopped": true,
+    "note": "20-second baseline, 30 seconds with both wrists, 20-second recovery; scene had one detected person throughout."
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "window_seconds": 30,
+  "frames": 398,
+  "fps": 13.268954936664917,
+  "people_mean": 0.0,
+  "people_max": 0,
+  "loaded_model": "/home/rpp/Robocup/PersonRecognition-v2/posture_recognition/models/yolov8n-pose-local-fp16.engine",
+  "scope": "Same 30-second window as camera and asynchronous face worker; external video subscriber enabled; nested stages are inclusive",
+  "stages": {
+    "rgb_convert_ms": {
+      "count": 398,
+      "mean_ms": 0.9478002186356138,
+      "median_ms": 0.983042000370915,
+      "p95_ms": 1.1204613999780122,
+      "max_ms": 1.4421280002352432
+    },
+    "depth_convert_ms": {
+      "count": 398,
+      "mean_ms": 0.7072322185734233,
+      "median_ms": 0.7397874996968312,
+      "p95_ms": 0.8880260000296403,
+      "max_ms": 1.6328909996445873
+    },
+    "yolo_preprocess_ms": {
+      "count": 398,
+      "mean_ms": 2.9587822562886994,
+      "median_ms": 3.2508090002920653,
+      "p95_ms": 3.4825259996978275,
+      "max_ms": 4.145675000472693
+    },
+    "yolo_inference_ms": {
+      "count": 398,
+      "mean_ms": 1.4257037211389423,
+      "median_ms": 1.5234785000757256,
+      "p95_ms": 1.8038799998521426,
+      "max_ms": 2.3107070001060492
+    },
+    "yolo_postprocess_ms": {
+      "count": 398,
+      "mean_ms": 0.9746795200871519,
+      "median_ms": 1.0219030000371276,
+      "p95_ms": 1.292457399858904,
+      "max_ms": 1.6815580002003117
+    },
+    "bytetrack_ms": {
+      "count": 398,
+      "mean_ms": 0.2933499999880722,
+      "median_ms": 0.2452069998071238,
+      "p95_ms": 0.6147354005406669,
+      "max_ms": 0.7810229999449803
+    },
+    "yolo_track_total_ms": {
+      "count": 398,
+      "mean_ms": 6.466978989958728,
+      "median_ms": 6.880743000237999,
+      "p95_ms": 8.010538099597397,
+      "max_ms": 9.050972000295587
+    },
+    "posture_classify_ms": {
+      "count": 398,
+      "mean_ms": 0.10195583166219949,
+      "median_ms": 0.10090199930345989,
+      "p95_ms": 0.14626825000050295,
+      "max_ms": 0.4053290003867005
+    },
+    "face_poll_ms": {
+      "count": 398,
+      "mean_ms": 0.003948628111732492,
+      "median_ms": 0.00393250047636684,
+      "p95_ms": 0.005710099776479183,
+      "max_ms": 0.025985999855038244
+    },
+    "identity_update_ms": {
+      "count": 398,
+      "mean_ms": 0.009645467341658729,
+      "median_ms": 0.009777000286703696,
+      "p95_ms": 0.013980650146550032,
+      "max_ms": 0.019998999960080255
+    },
+    "detect_and_classify_ms": {
+      "count": 398,
+      "mean_ms": 6.748160218610143,
+      "median_ms": 7.1657509997749,
+      "p95_ms": 8.36867294951844,
+      "max_ms": 9.400109000125667
+    },
+    "results_publish_ms": {
+      "count": 398,
+      "mean_ms": 0.11653689198420356,
+      "median_ms": 0.11878699979206431,
+      "p95_ms": 0.1615751504687068,
+      "max_ms": 0.21099000059621176
+    },
+    "identity_publish_ms": {
+      "count": 398,
+      "mean_ms": 0.022619251236602536,
+      "median_ms": 0.022066000383347273,
+      "p95_ms": 0.03276309971624869,
+      "max_ms": 0.15652299953217153
+    },
+    "draw_ms": {
+      "count": 398,
+      "mean_ms": 2.8856192562812595,
+      "median_ms": 2.803554500133032,
+      "p95_ms": 4.494993550588332,
+      "max_ms": 5.109030000312487
+    },
+    "image_pack_ms": {
+      "count": 398,
+      "mean_ms": 0.5713298040374601,
+      "median_ms": 0.5235060002632963,
+      "p95_ms": 1.008603849913925,
+      "max_ms": 1.3327579999895534
+    },
+    "image_publish_ms": {
+      "count": 398,
+      "mean_ms": 1.1303832336842738,
+      "median_ms": 1.0175529996558907,
+      "p95_ms": 2.076392949766159,
+      "max_ms": 2.7050239996242453
+    },
+    "callback_total_ms": {
+      "count": 398,
+      "mean_ms": 14.168995874396428,
+      "median_ms": 14.517776500269974,
+      "p95_ms": 18.752267699710497,
+      "max_ms": 20.936629000061657
+    },
+    "input_delivery_sync_ms": {
+      "count": 398,
+      "mean_ms": 8.255211447111012,
+      "median_ms": 7.470004998657187,
+      "p95_ms": 10.056844781597885,
+      "max_ms": 75.16227176538085
+    },
+    "age_after_callback_ms": {
+      "count": 398,
+      "mean_ms": 22.424207321507442,
+      "median_ms": 22.542233435769,
+      "p95_ms": 27.27398326192181,
+      "max_ms": 91.64701076506024
+    }
+  }
+}

@@ -64,7 +64,7 @@ cmd_start() {
         if ! alive "${PID_FILE}"; then
             fail_with_log "Detector exited early (is the head camera running? Try ./scripts/camera.sh start)."
         fi
-        if tail -n 3 "${LOG_FILE}" 2>/dev/null | grep -qF "${READY_MARKER}"; then
+        if grep -qF "${READY_MARKER}" "${LOG_FILE}"; then
             echo "[INFO] Detector is ready (pid $(cat "${PID_FILE}"))."
             echo "[INFO] Results: /pose_classifier_3d/results and /person_identity_locations"
             echo "[INFO] Unload the models later with: ./scripts/model.sh stop"

@@ -1,0 +1,47 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4090 Laptop GPU",
+  "image_shape": [
+    720,
+    1280,
+    3
+  ],
+  "image_sha256": "c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63",
+  "rounds": 100,
+  "warmup": 20,
+  "scope": "Compare PyTorch and local TensorRT YOLO-Pose tracking on the same image.\n\nTimes include preprocessing, inference, postprocessing and ByteTrack, with\nCUDA synchronization. They exclude camera capture, ROS transport and drawing.\nThe matched-square comparison also checks detection and keypoint agreement.\n",
+  "measurements": {
+    "pt_native_rectangle": {
+      "median_ms": 4.90328150044661,
+      "p95_ms": 5.609187049776665,
+      "fps_from_mean_latency": 199.9784651170318,
+      "people": 3
+    },
+    "engine_static_square": {
+      "median_ms": 3.016768999714259,
+      "p95_ms": 3.679762049932833,
+      "fps_from_mean_latency": 323.673086731295,
+      "people": 3
+    },
+    "pt_matched_square": {
+      "median_ms": 5.257346999769652,
+      "p95_ms": 6.294046149650967,
+      "fps_from_mean_latency": 185.52367622433076,
+      "people": 3
+    }
+  },
+  "agreement": {
+    "reference_people": 3,
+    "engine_people": 3,
+    "matched_people_iou_0_5": 3,
+    "mean_box_iou": 0.9978381393638897,
+    "visible_keypoint_median_error_px": 0.11916121320594927,
+    "visible_keypoint_p95_error_px": 0.44289332450734015,
+    "scope": "Agreement on one test image; not a dataset accuracy evaluation"
+  },
+  "torch": "2.1.2+cu121",
+  "ultralytics": "8.3.253",
+  "tensorrt": "10.13.3.9",
+  "pt_sha256": "c6fa93dd1ee4a2c18c900a45c1d864a1c6f7aba75d84f91648a30b7fb641d212",
+  "engine_sha256": "5bce289e24bf97f639efce790b38faa23a388172a134669f7935fced06901314",
+  "image_source": "https://ultralytics.com/images/bus.jpg"
+}

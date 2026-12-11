@@ -1,0 +1,11 @@
+{
+  "schema_version": 2,
+  "camera": "d455",
+  "serial": "260722304986",
+  "width": 1280,
+  "height": 720,
+  "fps": 15,
+  "purpose": "15 FPS video-stream test; factory intrinsics, no hand-eye calibration",
+  "captured_at": "2026-12-10T09:48:07.821786+00:00",
+  "intrinsics_sha256": "e71b670576ff821e95765ce9cc0b2d34902540287dcb42801d55353721ffaa5a"
+}

@@ -13,6 +13,7 @@ the device stays enumerated; re-opening costs about one second.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import time
 from pathlib import Path
 
@@ -154,10 +155,12 @@ class HeadCameraSdk(Node):
         rgb_msg.header.stamp = stamp
         rgb_msg.header.frame_id = self.frame_id
         rgb_msg.height, rgb_msg.width = color.shape[:2]
-        rgb_msg.encoding = 'rgb8'
+        rgb_msg.encoding = 'bgr8'
         rgb_msg.is_bigendian = False
         rgb_msg.step = int(color.strides[0])
-        rgb_msg.data = color.tobytes()
+        # Bulk-copy into ROS's uint8 array; assigning bytes to the property
+        # performs Python validation for every pixel byte in debug builds.
+        rgb_msg.data.frombytes(color.tobytes())
         depth_msg = Image()
         depth_msg.header.stamp = stamp
         depth_msg.header.frame_id = self.frame_id
@@ -165,18 +168,18 @@ class HeadCameraSdk(Node):
         depth_msg.encoding = '16UC1'
         depth_msg.is_bigendian = False
         depth_msg.step = int(depth.strides[0])
-        depth_msg.data = depth.tobytes()
-        info_msg = CameraInfo()
+        depth_msg.data.frombytes(depth.tobytes())
+        info_msg = deepcopy(self.info_template)
         info_msg.header.stamp = stamp
         info_msg.header.frame_id = self.frame_id
-        info_msg.__dict__.update(self.info_template.__dict__)
         self.rgb_pub.publish(rgb_msg)
         self.depth_pub.publish(depth_msg)
         self.info_pub.publish(info_msg)
 
     def run(self):
         while rclpy.ok():
-            rclpy.spin_once(self, timeout_sec=0.05)
+            # wait_for_frames already paces streaming; do not add 50 ms per frame.
+            rclpy.spin_once(self, timeout_sec=0.0 if self.pipeline is not None else 0.05)
             if self.desired and self.pipeline is None:
                 self.stream_on()
             elif not self.desired and self.pipeline is not None:

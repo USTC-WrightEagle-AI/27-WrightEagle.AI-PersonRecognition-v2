@@ -1,0 +1,186 @@
+{
+  "window_seconds": 30,
+  "frames": 315,
+  "fps": 10.55595174218252,
+  "people_mean": 1.0,
+  "people_max": 1,
+  "loaded_model": "/home/rpp/Robocup/PersonRecognition-v2/posture_recognition/models/yolov8n-pose-local-fp16.engine",
+  "scope": "Same 30-second window as camera and asynchronous face worker; external video subscriber enabled; nested stages are inclusive",
+  "stages": {
+    "async_face_submit_to_poll_ms": {
+      "count": 63,
+      "mean_ms": 203.82234161896787,
+      "median_ms": 197.7854759998081,
+      "p95_ms": 325.37086750007796,
+      "max_ms": 336.9248829994831
+    },
+    "async_face_after_compress_to_poll_ms": {
+      "count": 63,
+      "mean_ms": 120.27133358731676,
+      "median_ms": 114.44552700049826,
+      "p95_ms": 240.13086350050793,
+      "max_ms": 256.9010449997222
+    },
+    "rgb_convert_ms": {
+      "count": 315,
+      "mean_ms": 0.7362790824984022,
+      "median_ms": 0.7267279997904552,
+      "p95_ms": 1.043476600170834,
+      "max_ms": 2.069725000183098
+    },
+    "depth_convert_ms": {
+      "count": 315,
+      "mean_ms": 0.5357161714080518,
+      "median_ms": 0.500274999467365,
+      "p95_ms": 0.7972218998475,
+      "max_ms": 1.3814280000588042
+    },
+    "yolo_preprocess_ms": {
+      "count": 315,
+      "mean_ms": 2.3222634920770475,
+      "median_ms": 2.2298759995464934,
+      "p95_ms": 3.413151200129505,
+      "max_ms": 4.063646000759036
+    },
+    "yolo_inference_ms": {
+      "count": 315,
+      "mean_ms": 1.26716392064231,
+      "median_ms": 1.1430300000938587,
+      "p95_ms": 1.9077626999205677,
+      "max_ms": 3.0373279996638303
+    },
+    "yolo_postprocess_ms": {
+      "count": 315,
+      "mean_ms": 1.579052790481318,
+      "median_ms": 1.3304320000315784,
+      "p95_ms": 2.7261927005383786,
+      "max_ms": 11.535653000464663
+    },
+    "bytetrack_ms": {
+      "count": 315,
+      "mean_ms": 0.7119259682469188,
+      "median_ms": 0.6512069994641934,
+      "p95_ms": 1.2425533999703475,
+      "max_ms": 1.5131299996937742
+    },
+    "yolo_track_total_ms": {
+      "count": 315,
+      "mean_ms": 6.7557726571283725,
+      "median_ms": 6.545311999616388,
+      "p95_ms": 10.294568299923412,
+      "max_ms": 16.303037000398035
+    },
+    "depth_backproject_ms": {
+      "count": 315,
+      "mean_ms": 0.6321779238229889,
+      "median_ms": 0.5581800005529658,
+      "p95_ms": 1.1200506996829067,
+      "max_ms": 1.365277999866521
+    },
+    "posture_classify_ms": {
+      "count": 315,
+      "mean_ms": 3.540846647589956,
+      "median_ms": 3.209422000509221,
+      "p95_ms": 5.191106900201703,
+      "max_ms": 10.906106999755139
+    },
+    "face_poll_ms": {
+      "count": 315,
+      "mean_ms": 0.0030083872930152297,
+      "median_ms": 0.0026819998311111704,
+      "p95_ms": 0.004922700190945763,
+      "max_ms": 0.013588999536295887
+    },
+    "identity_update_ms": {
+      "count": 315,
+      "mean_ms": 0.01128101585703599,
+      "median_ms": 0.010423999810882378,
+      "p95_ms": 0.017542200203024553,
+      "max_ms": 0.029757999982393812
+    },
+    "detect_and_classify_ms": {
+      "count": 315,
+      "mean_ms": 11.568569476199512,
+      "median_ms": 10.958071000459313,
+      "p95_ms": 18.31985310045639,
+      "max_ms": 23.155263000262494
+    },
+    "results_publish_ms": {
+      "count": 315,
+      "mean_ms": 0.07743433651494487,
+      "median_ms": 0.07357100002991501,
+      "p95_ms": 0.1077620000614843,
+      "max_ms": 0.174376999893866
+    },
+    "identity_publish_ms": {
+      "count": 315,
+      "mean_ms": 0.01330573969527096,
+      "median_ms": 0.01203600004373584,
+      "p95_ms": 0.021850800112588335,
+      "max_ms": 0.04592500044964254
+    },
+    "draw_ms": {
+      "count": 315,
+      "mean_ms": 6.238815212678413,
+      "median_ms": 6.063371999516676,
+      "p95_ms": 7.423753400144052,
+      "max_ms": 10.623648000546382
+    },
+    "image_pack_ms": {
+      "count": 315,
+      "mean_ms": 0.39493328889269225,
+      "median_ms": 0.370202000340214,
+      "p95_ms": 0.5541643002288766,
+      "max_ms": 0.7721279998804675
+    },
+    "image_publish_ms": {
+      "count": 315,
+      "mean_ms": 0.8452027396728342,
+      "median_ms": 0.8157740003298386,
+      "p95_ms": 1.054881399340957,
+      "max_ms": 1.5641629997844575
+    },
+    "callback_total_ms": {
+      "count": 315,
+      "mean_ms": 21.172876276166733,
+      "median_ms": 20.518344000265643,
+      "p95_ms": 28.714852999746658,
+      "max_ms": 36.54648000065208
+    },
+    "input_delivery_sync_ms": {
+      "count": 315,
+      "mean_ms": 6.010834281927363,
+      "median_ms": 6.449874868530214,
+      "p95_ms": 9.488360190881343,
+      "max_ms": 13.826431711547848
+    },
+    "age_after_callback_ms": {
+      "count": 315,
+      "mean_ms": 27.183710558094095,
+      "median_ms": 27.629894052489725,
+      "p95_ms": 36.35828170846765,
+      "max_ms": 44.576132601237994
+    },
+    "async_face_queue_wait_ms": {
+      "count": 63,
+      "mean_ms": 0.678152857145751,
+      "median_ms": 0.6516570001622313,
+      "p95_ms": 0.9516580003037233,
+      "max_ms": 1.0776799999803188
+    },
+    "face_submit_copy_ms": {
+      "count": 63,
+      "mean_ms": 0.24855226989270054,
+      "median_ms": 0.2374319992668461,
+      "p95_ms": 0.3072348001296632,
+      "max_ms": 0.43050899967056466
+    },
+    "async_face_npz_compress_ms": {
+      "count": 63,
+      "mean_ms": 83.22550750791191,
+      "median_ms": 83.04267499988782,
+      "p95_ms": 87.1179736994236,
+      "max_ms": 91.12884600017424
+    }
+  }
+}

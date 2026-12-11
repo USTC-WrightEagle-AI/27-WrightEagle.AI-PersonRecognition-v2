@@ -1,0 +1,17 @@
+{
+  "duration_s": 15,
+  "face_packet_format": "uncompressed NPZ",
+  "video": {
+    "frames": 170,
+    "fps": 11.4,
+    "max_gap_s": 0.211
+  },
+  "results": {
+    "frames": 169,
+    "fps": 11.39,
+    "max_gap_s": 0.212
+  },
+  "median_video_age_ms": 32.35,
+  "mean_people": 1.02,
+  "max_people": 2
+}

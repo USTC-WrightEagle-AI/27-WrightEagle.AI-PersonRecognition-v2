@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import types
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,46 @@ class RGBDPipelineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.NodeClass = load_ros_node()
         cls.classifier = ResNetPoseClassifier(ROOT / "models" / "resnet18_polar5.pth", device="cpu")
+
+    def test_local_engine_selection_and_portable_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = str(Path(directory) / 'config.yaml')
+            engine = Path(directory) / 'local.engine'
+            settings = {'weights_path': 'portable.pt', 'engine_path': 'local.engine', 'device': 0}
+            portable = str(Path(directory) / 'portable.pt')
+            with patch('importlib.util.find_spec', return_value=object()):
+                self.assertEqual(self.NodeClass._select_model_path(settings, config), portable)
+                engine.touch()
+                self.assertEqual(self.NodeClass._select_model_path(settings, config), str(engine))
+                self.assertEqual(self.NodeClass._select_model_path(dict(settings, device='cpu'), config), portable)
+            with patch('importlib.util.find_spec', return_value=None):
+                self.assertEqual(self.NodeClass._select_model_path(settings, config), portable)
+
+    def test_database_revision_resets_old_names_but_not_same_revision_history(self):
+        self.node.name_binder = NameBinder(confirmations=2)
+        response = {'session': None, 'database_revision': [1, 10, 20],
+                    'matches': [{'track_id': 41, 'name': 'Alice', 'known': True, 'score': .9}]}
+        self.node._update_identities(response, [41], 10.)
+        self.assertFalse(self.node.name_binder.identity(41)['known'])
+        self.node._update_identities(response, [41], 10.1)
+        self.assertEqual(self.node.name_binder.identity(41)['name'], 'Alice')
+        response = {'session': None, 'database_revision': [2, 11, 20], 'matches': []}
+        self.node._update_identities(response, [41], 10.2)
+        self.assertFalse(self.node.name_binder.identity(41)['known'])
+
+    def test_crowded_labels_stay_inside_frame_without_overlapping(self):
+        occupied = [(0,0,640,24), (0,456,640,480)]
+        boxes = [(220,80,420,430), (250,85,450,435), (270,90,470,440)]
+        occupied.extend((x1,y1,x2,y1+int((y2-y1)*.22)) for x1,y1,x2,y2 in boxes)
+        for box in boxes:
+            x,y = self.NodeClass._place_label(box, (200,52), (640,480), occupied)
+            self.assertGreaterEqual(x,4)
+            self.assertGreaterEqual(y,4)
+            self.assertLessEqual(x+200,636)
+            self.assertLessEqual(y+52,476)
+            for left,top,right,bottom in occupied:
+                self.assertFalse(x<right and x+200>left and y<bottom and y+52>top)
+            occupied.append((x,y,x+200,y+52))
 
     def setUp(self):
         node = object.__new__(self.NodeClass)
@@ -139,6 +180,79 @@ class RGBDPipelineTest(unittest.TestCase):
         identity = self.node.identity_locations_pub.messages[0]
         self.assertEqual({"person_id", "name", "name_known", "face_score", "camera_xyz_m",
                           "left_base_xyz_m", "left_base_transform_validated"}, set(identity["persons"][0]))
+
+    def test_enrollment_confirms_only_the_sampled_track_in_the_first_pose(self):
+        node = self.node
+        node.task_session = True
+        node.identity_session = "task-test"
+        node.enrollment = {"id": "request", "track_id": 41, "label": "guest_1", "deadline": float("inf")}
+        node.enrollment_receipt = None
+        node.enrollment_pub = Publisher()
+        node.face_evidence = {}
+        node.name_binder = NameBinder(confirmations=2)
+        response = {
+            "session": "task-test", "capture_stamp": 10.123,
+            "matches": [{"track_id": 9, "name": "guest_1", "known": True, "score": .9}],
+            "enrollment": {"id": "request", "ok": True, "samples": 10},
+        }
+        node.face_client.poll = lambda: response
+
+        wrong_track, other = self.run_callback()["persons"]
+        self.assertFalse(wrong_track["name_known"])
+        self.assertNotIn("enrollment", other)
+        self.assertEqual([], node.enrollment_pub.messages)
+
+        response["matches"] = [{"track_id": 41, "name": "guest_1", "known": True, "score": .9}]
+        enrolled, other = self.run_callback()["persons"]
+        self.assertTrue(enrolled["name_known"])
+        self.assertEqual("guest_1", enrolled["name"])
+        self.assertEqual(10.123, enrolled["identity_observed_at"])
+        self.assertEqual({"id": "request", "samples": 10}, enrolled["enrollment"])
+        self.assertFalse(other["name_known"])
+        self.assertNotIn("enrollment", other)
+        self.assertTrue(node.enrollment_pub.messages[0]["ok"])
+
+    def test_label_only_request_binds_the_current_track_from_vision(self):
+        node = self.node
+        node.task_session = True
+        node.identity_session = "task-test"
+        node.enrollment = None
+        node.enrollment_receipt = None
+        node.enrollment_pub = Publisher()
+        node.face_evidence = {}
+        node.active_tracks = set()
+        node._enrollment_request(types.SimpleNamespace(data=json.dumps(
+            {"op": "enroll", "id": "request", "session": "task-test", "label": "guest_1"})))
+        self.assertIsNone(node.enrollment["track_id"])
+        node.face_client.poll = lambda: {
+            "session": "task-test", "capture_stamp": 10.123,
+            "matches": [{"track_id": 9, "name": "guest_1", "known": True, "score": .9}],
+            "enrollment": {"id": "request", "ok": True, "samples": 10},
+        }
+        guest = self.run_callback()["persons"][1]
+        self.assertEqual((9, "guest_1"), (guest["person_id"], guest["name"]))
+        self.assertEqual({"id": "request", "samples": 10}, guest["enrollment"])
+
+    def test_shared_detector_keeps_regular_identity_outside_task_session(self):
+        node = self.node
+        node.task_session = True
+        node.identity_session = None
+        node.enrollment_receipt = None
+        node.enrollment_pub = Publisher()
+        node.active_tracks = set()
+        node.face_evidence = {}
+
+        self.assertEqual("Alice", self.run_callback()["persons"][0]["name"])
+        self.assertEqual(3, len(self.face_requests[-1]))
+        node._enrollment_request(types.SimpleNamespace(data=json.dumps(
+            {"op": "start", "id": "begin", "session": "task"})))
+        self.assertEqual("Unknown", self.run_callback()["persons"][0]["name"])
+        self.assertEqual("task", self.face_requests[-1][3]["session"])
+        node._enrollment_request(types.SimpleNamespace(data=json.dumps(
+            {"op": "end", "id": "finish", "session": "task"})))
+        self.assertEqual("Alice", self.run_callback()["persons"][0]["name"])
+        self.assertEqual(3, len(self.face_requests[-1]))
+        self.assertEqual({"id": "finish", "session": "task", "ok": True}, node.enrollment_pub.messages[-1])
 
     def test_missing_depth_does_not_block_rgb_posture_or_invent_xyz(self):
         self.depth[:] = 0

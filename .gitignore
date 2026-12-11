@@ -1,5 +1,15 @@
 __pycache__/
 *.pyc
+# TensorRT engines compiled for the local GPU/runtime are regenerated on deploy.
+/posture_recognition/models/*-local-*.engine
+/posture_recognition/models/*-local-*.engine.json
 # Exclude private face databases, images, and captured data; retain only empty directory placeholders
 /data/*
 !/data/.gitkeep
+/date/*
+!/date/.gitkeep
+
+# Keep local files with non-ASCII names and face feature archives out of commits.
+*[! -~]*
+*.npz
+*.npy

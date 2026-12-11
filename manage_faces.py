@@ -5,11 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from face_robot.database import FaceDatabase
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_DATABASE = PROJECT_ROOT / "data" / "faces.npz"
+from face_robot.database import DEFAULT_DATABASE, FaceDatabase
 
 
 def build_parser() -> argparse.ArgumentParser:

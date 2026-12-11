@@ -1,0 +1,76 @@
+{
+  "image_size_px": {
+    "width": 1280,
+    "height": 720
+  },
+  "camera_matrix": [
+    [
+      645.5768432617188,
+      0.0,
+      634.0453491210938
+    ],
+    [
+      0.0,
+      644.6790771484375,
+      374.5640563964844
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion_coefficients": [
+    -0.05551880598068237,
+    0.06322669237852097,
+    -0.00040645923581905663,
+    -6.890009535709396e-05,
+    -0.0208278838545084
+  ],
+  "realsense_distortion_model": "inverse_brown_conrady",
+  "camera": "d455",
+  "lens_model": "realsense-inverse-brown-conrady",
+  "calibration_rms_px": null,
+  "report": {
+    "source": "Intel RealSense factory calibration via pyrealsense2",
+    "serial": "260722304986",
+    "stream": "color",
+    "format": "bgr8",
+    "fps": 15,
+    "realsense_distortion_model": "inverse_brown_conrady"
+  },
+  "realsense_depth": {
+    "image_size_px": {
+      "width": 1280,
+      "height": 720
+    },
+    "camera_matrix": [
+      [
+        650.7265625,
+        0.0,
+        648.4917602539062
+      ],
+      [
+        0.0,
+        650.7265625,
+        350.3687744140625
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "distortion_coefficients": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "realsense_distortion_model": "brown_conrady",
+    "stream": "depth",
+    "format": "z16",
+    "fps": 15
+  }
+}

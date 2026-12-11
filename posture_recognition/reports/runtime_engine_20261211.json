@@ -1,0 +1,19 @@
+{
+  "backend": "engine",
+  "loaded_model": "/home/rpp/Robocup/PersonRecognition-v2/posture_recognition/models/yolov8n-pose-local-fp16.engine",
+  "duration_s": 12,
+  "frames": 165,
+  "result_fps": 13.746950956662742,
+  "max_gap_s": 0.22673180699985096,
+  "max_people": 4,
+  "median_ms": {
+    "yolo_track_ms": 5.2737659998456365,
+    "posture_classify_ms": 13.103838999995787,
+    "detect_and_classify_ms": 19.384692999665276,
+    "draw_ms": 8.416583000325772,
+    "image_message_ms": 0.35088999993604375,
+    "callback_total_ms": 30.460494999715593,
+    "capture_age_ms": 34.894453593505844
+  },
+  "scope": "Live camera, face worker enabled, full detection and visualization publication, no GUI viewer"
+}

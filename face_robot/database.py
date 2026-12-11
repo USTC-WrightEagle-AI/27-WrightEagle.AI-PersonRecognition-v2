@@ -8,6 +8,9 @@ from pathlib import Path
 import numpy as np
 
 
+DEFAULT_DATABASE = Path(__file__).resolve().parents[1] / "date" / "faces.npz"
+
+
 def l2_normalize(vector: np.ndarray) -> np.ndarray:
     value = np.asarray(vector, dtype=np.float32).reshape(-1)
     norm = float(np.linalg.norm(value))
@@ -30,19 +33,48 @@ class FaceDatabase:
         self.path = Path(path).expanduser() if path is not None else None
         self.names: list[str] = []
         self.embeddings = np.empty((0, 0), dtype=np.float32)
+        self._file_signature = None
         self.load()
 
+    @staticmethod
+    def _signature(stat):
+        return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+    @property
+    def revision(self):
+        return self._file_signature
+
+    def reload_if_changed(self) -> bool:
+        """Refresh long-lived readers after atomic enrollment/update/deletion."""
+        if self.path is None:
+            return False
+        try:
+            signature = self._signature(self.path.stat())
+        except FileNotFoundError:
+            signature = None
+        if signature == self._file_signature:
+            return False
+        self.load()
+        return True
+
     def load(self) -> None:
-        if self.path is None or not self.path.exists():
+        try:
+            source = self.path.open("rb") if self.path is not None else None
+        except FileNotFoundError:
+            source = None
+        if source is None:
             self.names = []
             self.embeddings = np.empty((0, 0), dtype=np.float32)
+            self._file_signature = None
             return
 
-        with np.load(self.path, allow_pickle=False) as data:
-            if "names" not in data or "embeddings" not in data:
-                raise ValueError(f"Invalid face database: {self.path}")
-            names = np.asarray(data["names"]).astype(str).tolist()
-            embeddings = np.asarray(data["embeddings"], dtype=np.float32)
+        with source:
+            signature = self._signature(os.fstat(source.fileno()))
+            with np.load(source, allow_pickle=False) as data:
+                if "names" not in data or "embeddings" not in data:
+                    raise ValueError(f"Invalid face database: {self.path}")
+                names = np.asarray(data["names"]).astype(str).tolist()
+                embeddings = np.asarray(data["embeddings"], dtype=np.float32)
 
         if embeddings.ndim != 2 or embeddings.shape[0] != len(names):
             raise ValueError(f"Inconsistent face database: {self.path}")
@@ -53,6 +85,7 @@ class FaceDatabase:
             embeddings = np.stack([l2_normalize(row) for row in embeddings])
         self.names = names
         self.embeddings = embeddings
+        self._file_signature = signature
 
     def contains(self, name: str) -> bool:
         return name.strip() in self.names
@@ -139,7 +172,9 @@ class FaceDatabase:
                 )
                 temporary.flush()
                 os.fsync(temporary.fileno())
+                signature = self._signature(os.fstat(temporary.fileno()))
             os.replace(temporary_path, self.path)
+            self._file_signature = signature
         finally:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()
